@@ -1,111 +1,81 @@
 import { AppStoreContext } from './AppStoreContext.js'
 import usePersistentState from '../hooks/usePersistentState.js'
-import { initialCourses } from '../data/courses.js'
-import { initialEnrollments, initialOrders, initialProfile, initialReviews } from '../data/seed.js'
-import { ADMIN_FEE, findPaymentMethod } from '../data/payments.js'
+import useCourses from '../hooks/useCourses.js'
+import useOrders from '../hooks/useOrders.js'
+import { initialProfile, initialProgress, initialReviews } from '../data/seed.js'
+import { findPaymentMethod } from '../data/payments.js'
+import { buildOrder } from '../data/orders.js'
 import { createId } from '../utils/format.js'
 
-// Single source of truth for app data. Every action below is the seam that will
-// later call the backend API instead of mutating local state.
+// Courses and orders come from the REST API (see src/services/api).
+// Profile, learning progress, quiz results and reviews stay in the browser.
 export function AppStoreProvider({ children }) {
-  const [courses, setCourses] = usePersistentState('courses', initialCourses)
+  const coursesApi = useCourses()
+  const ordersApi = useOrders()
   const [profile, setProfile] = usePersistentState('profile', initialProfile)
-  const [orders, setOrders] = usePersistentState('orders', initialOrders)
-  const [enrollments, setEnrollments] = usePersistentState('enrollments', initialEnrollments)
+  const [progress, setProgress] = usePersistentState('progress', initialProgress)
   const [quizResults, setQuizResults] = usePersistentState('quizResults', {})
   const [reviews, setReviews] = usePersistentState('reviews', initialReviews)
 
-  /* Courses */
+  const { courses } = coursesApi
+  const { orders } = ordersApi
+
+  /* Courses (API) */
   const getCourse = (id) => courses.find((course) => course.id === id)
 
-  const addCourse = (data) => {
-    const course = { ...data, id: createId() }
-    setCourses((current) => [course, ...current])
-    return course
-  }
+  const addCourse = (data) => coursesApi.create({ ...data, createdAt: new Date().toISOString() })
 
   const updateCourse = (id, changes) => {
-    setCourses((current) => current.map((course) => (course.id === id ? { ...course, ...changes } : course)))
+    const course = getCourse(id)
+    return coursesApi.update(id, { ...course, ...changes })
   }
 
-  const deleteCourse = (id) => {
-    setCourses((current) => current.filter((course) => course.id !== id))
-  }
+  const deleteCourse = (id) => coursesApi.remove(id)
 
-  /* Profile */
-  const updateProfile = (changes) => {
-    setProfile((current) => ({ ...current, ...changes }))
-  }
-
-  /* Orders */
+  /* Orders (API) */
   const getOrder = (id) => orders.find((order) => order.id === id)
 
+  const vaNumberFor = (methodId) => `${findPaymentMethod(methodId).prefix} ${profile.phone}`
+
   const createOrder = (courseId, methodId) => {
-    const course = getCourse(courseId)
-    const method = findPaymentMethod(methodId)
-    const id = String(Date.now()).slice(-8)
-    const order = {
-      id,
-      invoice: `HEL/VI/${id}`,
-      courseId,
-      courseTitle: course.title,
-      courseImage: course.image,
-      price: course.price,
-      adminFee: ADMIN_FEE,
-      total: course.price + ADMIN_FEE,
-      methodId,
-      vaNumber: `${method.prefix} ${profile.phone}`,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-      paidAt: null,
-    }
-    setOrders((current) => [order, ...current])
-    return order
-  }
-
-  const updateOrderMethod = (id, methodId) => {
-    const method = findPaymentMethod(methodId)
-    setOrders((current) =>
-      current.map((order) =>
-        order.id === id ? { ...order, methodId, vaNumber: `${method.prefix} ${profile.phone}` } : order,
-      ),
+    const createdAt = new Date().toISOString()
+    return ordersApi.create(
+      buildOrder(getCourse(courseId), {
+        invoice: `HEL/VI/${String(Date.now()).slice(-8)}`,
+        methodId,
+        vaNumber: vaNumberFor(methodId),
+        createdAt,
+      }),
     )
   }
 
-  const payOrder = (id) => {
-    const order = getOrder(id)
-    if (!order) return
-    setOrders((current) =>
-      current.map((item) => (item.id === id ? { ...item, status: 'paid', paidAt: new Date().toISOString() } : item)),
-    )
-    enroll(order.courseId)
-  }
+  const updateOrderMethod = (id, methodId) =>
+    ordersApi.update(id, { ...getOrder(id), methodId, vaNumber: vaNumberFor(methodId) })
 
-  const deleteOrder = (id) => {
-    setOrders((current) => current.filter((order) => order.id !== id))
-  }
+  const payOrder = (id) => ordersApi.update(id, { ...getOrder(id), status: 'paid', paidAt: new Date().toISOString() })
 
-  /* Enrollments & learning progress */
+  const deleteOrder = (id) => ordersApi.remove(id)
+
+  /* Enrollments: every course with a paid order */
+  const enrollments = orders
+    .filter((order) => order.status === 'paid')
+    .filter((order, index, list) => list.findIndex((item) => item.courseId === order.courseId) === index)
+    .map((order) => ({
+      courseId: order.courseId,
+      completedLessons: progress[order.courseId] ?? [],
+      enrolledAt: order.paidAt ?? order.createdAt,
+    }))
+
   const getEnrollment = (courseId) => enrollments.find((item) => item.courseId === courseId)
 
-  const enroll = (courseId) => {
-    setEnrollments((current) =>
-      current.some((item) => item.courseId === courseId)
-        ? current
-        : [{ courseId, completedLessons: [], enrolledAt: new Date().toISOString() }, ...current],
-    )
-  }
-
   const completeLesson = (courseId, lessonId) => {
-    setEnrollments((current) =>
-      current.map((item) =>
-        item.courseId === courseId && !item.completedLessons.includes(lessonId)
-          ? { ...item, completedLessons: [...item.completedLessons, lessonId] }
-          : item,
-      ),
-    )
+    setProgress((current) => {
+      const done = current[courseId] ?? []
+      return done.includes(lessonId) ? current : { ...current, [courseId]: [...done, lessonId] }
+    })
   }
 
+  /* Quiz results (local) */
   const getQuizResult = (courseId, lessonId) => quizResults[`${courseId}:${lessonId}`]
 
   const saveQuizResult = (courseId, lessonId, result) => {
@@ -120,7 +90,11 @@ export function AppStoreProvider({ children }) {
     })
   }
 
-  /* Reviews */
+  /* Profile & reviews (local) */
+  const updateProfile = (changes) => {
+    setProfile((current) => ({ ...current, ...changes }))
+  }
+
   const getCourseReviews = (courseId) =>
     reviews.filter((review) => review.courseId === courseId || review.courseId === null)
 
@@ -139,13 +113,17 @@ export function AppStoreProvider({ children }) {
 
   const value = {
     courses,
+    coursesLoading: coursesApi.loading,
+    coursesError: coursesApi.error,
+    reloadCourses: coursesApi.reload,
     getCourse,
     addCourse,
     updateCourse,
     deleteCourse,
-    profile,
-    updateProfile,
     orders,
+    ordersLoading: ordersApi.loading,
+    ordersError: ordersApi.error,
+    reloadOrders: ordersApi.reload,
     getOrder,
     createOrder,
     updateOrderMethod,
@@ -157,6 +135,8 @@ export function AppStoreProvider({ children }) {
     getQuizResult,
     saveQuizResult,
     resetQuizResult,
+    profile,
+    updateProfile,
     getCourseReviews,
     addReview,
   }

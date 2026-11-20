@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-const PREFIX = 'videobelajar:v1:'
+const PREFIX = 'videobelajar:v2:'
 
 function readStorage(key, fallback) {
   try {

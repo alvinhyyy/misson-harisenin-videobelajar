@@ -1,7 +1,8 @@
 # Video Belajar — React
 
-Interactive Video Belajar website built with React + Vite.
-The assignment brief (Mission 2: useState & CRUD) is in [`docs/`](docs/).
+Interactive Video Belajar website built with React + Vite. Courses and orders are stored in a
+REST API ([MockAPI](https://mockapi.io)) and consumed with Axios.
+The assignment brief (Mission Advance Front End 1: API integration) is in [`docs/`](docs/).
 
 **Live demo:** https://misson-harisenin-videobelajar.vercel.app
 
@@ -9,8 +10,17 @@ The assignment brief (Mission 2: useState & CRUD) is in [`docs/`](docs/).
 
 ```bash
 npm install
+cp .env.example .env        # then fill in VITE_API_BASE_URL
+npm run seed:api            # optional: reset the API to the sample data
 npm run dev
 ```
+
+| Variable            | Description                                                        |
+| ------------------- | ------------------------------------------------------------------ |
+| `VITE_API_BASE_URL` | MockAPI project URL, e.g. `https://<project-id>.mockapi.io` (no trailing slash) |
+
+The MockAPI project needs two resources: `courses` and `orders`. On Vercel, add the same variable
+under **Project Settings → Environment Variables** and redeploy.
 
 ## Pages
 
@@ -43,7 +53,7 @@ The sample data starts with this state:
 | Big 4 Auditor Financial Analyst (`1`)            | Purchased, all modules completed        |
 | Digital Marketing untuk Pemula (`2`)             | Purchased, not started                  |
 | Gapai Karier Impianmu sebagai UI/UX Designer (`4`) | Purchased, 2 of 8 modules completed   |
-| Dasar Desain Grafis dengan Figma (`8`)           | Order waiting for payment (`14062023`)  |
+| Dasar Desain Grafis dengan Figma (`8`)           | Order `5` waiting for payment           |
 | Other courses (`3`, `5`, `6`, `7`, `9`)          | Not purchased                           |
 
 ### Homepage & catalog
@@ -60,11 +70,11 @@ The sample data starts with this state:
 | Page | Link | How to get there |
 | --- | --- | --- |
 | Payment method | [`/checkout/3`](https://misson-harisenin-videobelajar.vercel.app/checkout/3) | Open a course you have **not** bought → **Beli Sekarang** |
-| Payment (virtual account) | [`/pembayaran/14062023`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/14062023) | On the payment method page, pick a method → **Beli Sekarang** |
-| Change payment method | [`/pembayaran/14062023/ubah`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/14062023/ubah) | On the payment page → **Ganti Metode Pembayaran** |
-| Payment pending | [`/pembayaran/14062023/status`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/14062023/status) | **Pesanan Saya** → click the invoice number of a *Belum Bayar* order |
-| Payment success | [`/pembayaran/10062023/status`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/10062023/status) | On the payment page → **Bayar Sekarang** |
-| Payment failed | [`/pembayaran/13062023/status`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/13062023/status) | **Pesanan Saya** → click the invoice number of a *Gagal* order |
+| Payment (virtual account) | [`/pembayaran/5`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/5) | On the payment method page, pick a method → **Beli Sekarang** |
+| Change payment method | [`/pembayaran/5/ubah`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/5/ubah) | On the payment page → **Ganti Metode Pembayaran** |
+| Payment pending | [`/pembayaran/5/status`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/5/status) | **Pesanan Saya** → click the invoice number of a *Belum Bayar* order |
+| Payment success | [`/pembayaran/1/status`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/1/status) | On the payment page → **Bayar Sekarang** |
+| Payment failed | [`/pembayaran/4/status`](https://misson-harisenin-videobelajar.vercel.app/pembayaran/4/status) | **Pesanan Saya** → click the invoice number of a *Gagal* order |
 
 > The payment method page only opens for a course you have not bought yet. A course you already own
 > shows **Lanjutkan Belajar** instead of **Beli Sekarang**.
@@ -94,33 +104,55 @@ The sample data starts with this state:
 
 ### Resetting the sample data
 
-Changes are saved in the browser's `localStorage`. If a link above redirects (for example, the
-pending order was already paid), reset the data: open DevTools → **Application** → **Local Storage**
-→ delete the keys starting with `videobelajar:`, then refresh. Opening the site in an incognito
-window also starts from the sample data.
+Courses and orders live in the shared API, so every visitor sees the same data. If a link above
+redirects (for example, the pending order was already paid or a course was deleted), run
+`npm run seed:api` to restore the sample courses and orders.
 
-## Data & State
+Profile, learning progress, quiz results and reviews are stored in the browser's `localStorage`.
+To reset them, open DevTools → **Application** → **Local Storage** → delete the keys starting
+with `videobelajar:`, then refresh (or use an incognito window).
 
-All data lives as arrays of objects in [`src/data/`](src/data/) and is managed with `useState`
-inside [`AppStoreProvider`](src/store/AppStore.jsx). Pages read it through `useAppStore()` and pass
-values and callbacks down to child components as props.
+## Data & API
 
-| Data        | Create          | Read                | Update                 | Delete        |
-| ----------- | --------------- | ------------------- | ---------------------- | ------------- |
-| Courses     | `addCourse`     | `courses`           | `updateCourse`         | `deleteCourse`|
-| Orders      | `createOrder`   | `orders`            | `updateOrderMethod`, `payOrder` | `deleteOrder` |
-| Profile     | —               | `profile`           | `updateProfile`        | —             |
-| Reviews     | `addReview`     | `getCourseReviews`  | —                      | —             |
-| Progress    | —               | `enrollments`       | `completeLesson`, `saveQuizResult` | `resetQuizResult` |
+```
+Component ──props──▶ Page ──useAppStore()──▶ AppStore (Context)
+                                              ├── useCourses() ─┐
+                                              └── useOrders()  ─┴─▶ useApiCollection ──▶ services/api ──Axios──▶ MockAPI
+```
 
-State is persisted to `localStorage` so changes survive a refresh. When a backend is added,
-only the actions in `AppStore.jsx` need to switch to API calls — components stay the same.
+- [`src/services/api/client.js`](src/services/api/client.js): Axios instance. The base URL comes from
+  `VITE_API_BASE_URL`, and interceptors turn network/HTTP failures into readable error messages.
+- [`courseService`](src/services/api/courseService.js) and [`orderService`](src/services/api/orderService.js):
+  one function per operation.
+- [`useApiCollection`](src/hooks/useApiCollection.js): custom hook that loads a resource and keeps
+  `items`, `loading` and `error` in state. Its `create`, `update` and `remove` call the API first,
+  then sync the list with the server response.
+- [`AppStore`](src/store/AppStore.jsx) (React Context) shares the data with every page; components
+  receive values and callbacks through props.
+
+| Operation | HTTP request            | Where in the UI                                          |
+| --------- | ----------------------- | -------------------------------------------------------- |
+| GET       | `GET /courses`, `GET /orders` | Homepage, catalog, detail, Kelas Saya, Pesanan Saya |
+| ADD       | `POST /courses`         | Homepage → **Tambah Kelas**                              |
+| ADD       | `POST /orders`          | Payment method page → **Beli Sekarang**                  |
+| UPDATE    | `PUT /courses/:id`      | Homepage → **Edit** on a course card                     |
+| UPDATE    | `PUT /orders/:id`       | **Ganti Metode Pembayaran** and **Bayar Sekarang**       |
+| DELETE    | `DELETE /courses/:id`   | Homepage → **Hapus** on a course card                    |
+| DELETE    | `DELETE /orders/:id`    | Pesanan Saya → **Batalkan** / **Hapus**                  |
+
+Every request shows a loading state (skeleton cards or a spinner, and disabled buttons while
+saving). Failed requests show an error message with a **Coba Lagi** button.
+
+Data that is not part of the API stays in the browser's `localStorage`: profile, learning progress,
+quiz results and reviews. A course counts as purchased when it has a paid order in the API.
 
 ## Project Structure
 
 ```
+public/images/         # course thumbnails and tutor avatars (referenced by API records)
+scripts/seed-api.mjs   # resets the API to the sample data
 src/
-├── assets/            # images, logo, illustrations
+├── assets/            # logo, banners, illustrations
 ├── components/
 │   ├── ui/            # Button, Modal, ConfirmDialog, Accordion, Tabs, Dropdown, Pagination, ...
 │   ├── layout/        # Navbar, ProfileMenu, Footer, MainLayout, AccountLayout, PaymentLayout
@@ -129,14 +161,15 @@ src/
 │   ├── payment/       # PaymentMethodSelector, OrderSummary, MethodLogo, CountdownBanner
 │   ├── account/       # MyCourseCard, OrderCard, ListToolbar
 │   └── learning/      # LearningHeader, ModuleSidebar, VideoLesson, QuizLesson, ...
-├── data/              # seed data (courses, curriculum, questions, payments, ...)
-├── hooks/             # usePageTitle, usePersistentState, useToast
+├── data/              # static data and API seed records (courses, orders, curriculum, ...)
+├── hooks/             # useApiCollection, useCourses, useOrders, useAsyncAction, useDataStatus, ...
 ├── pages/             # one file per route
-├── store/             # AppStore (state + CRUD actions)
+├── services/api/      # Axios client + one service per API resource
+├── store/             # AppStore (shared state + actions)
 ├── styles/            # design tokens, component and page styles
 └── utils/             # formatting helpers
 ```
 
 Responsive layouts use CSS media queries (1200px, 900px, and 600px breakpoints).
 
-Previous missions are kept as git tags: `mission-3-html` (HTML/CSS) and `mission-intermediate-fe1a` (static React).
+Previous missions are kept as git tags: `mission-3-html` (HTML/CSS), `mission-intermediate-fe1a` (static React) and `mission-intermediate-fe2` (useState & local CRUD).

@@ -9,6 +9,7 @@ function ConfirmDialog({
   confirmLabel = 'Ya',
   cancelLabel = 'Batal',
   variant = 'primary-color-1',
+  loading = false,
   onConfirm,
   onCancel,
 }) {
@@ -18,8 +19,8 @@ function ConfirmDialog({
       <h2 className="body-large-bold confirm-title">{title}</h2>
       <p className="body-medium-regular confirm-message">{message}</p>
       <div className="modal-actions">
-        <Button variant="primary-color-3" onClick={onCancel}>{cancelLabel}</Button>
-        <Button variant={variant} onClick={onConfirm}>{confirmLabel}</Button>
+        <Button variant="primary-color-3" onClick={onCancel} disabled={loading}>{cancelLabel}</Button>
+        <Button variant={variant} onClick={onConfirm} disabled={loading} aria-busy={loading}>{confirmLabel}</Button>
       </div>
     </Modal>
   )

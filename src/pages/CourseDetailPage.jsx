@@ -10,14 +10,24 @@ import ReviewCard from '../components/course/ReviewCard.jsx'
 import CourseCard from '../components/home/CourseCard.jsx'
 import { longDescription, syllabus, tutorBio } from '../data/curriculum.js'
 import { useAppStore } from '../store/useAppStore.js'
+import StatusView from '../components/ui/StatusView.jsx'
+import useDataStatus from '../hooks/useDataStatus.js'
 import usePageTitle from '../hooks/usePageTitle.js'
 
 function CourseDetailPage() {
   const { courseId } = useParams()
   const { courses, getCourse, getEnrollment, getCourseReviews } = useAppStore()
+  const status = useDataStatus({ orders: true })
   const course = getCourse(courseId)
   usePageTitle(course?.title ?? 'Kelas')
 
+  if (!status.ready) {
+    return (
+      <MainLayout>
+        <main className="home-container page-status"><StatusView {...status} /></main>
+      </MainLayout>
+    )
+  }
   if (!course) return <Navigate to="/kelas" replace />
 
   const enrolled = Boolean(getEnrollment(courseId))

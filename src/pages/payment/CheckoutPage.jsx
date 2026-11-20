@@ -7,6 +7,9 @@ import CourseSummaryCard from '../../components/course/CourseSummaryCard.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { ADMIN_FEE } from '../../data/payments.js'
 import { useAppStore } from '../../store/useAppStore.js'
+import StatusView from '../../components/ui/StatusView.jsx'
+import useDataStatus from '../../hooks/useDataStatus.js'
+import useAsyncAction from '../../hooks/useAsyncAction.js'
 import usePageTitle from '../../hooks/usePageTitle.js'
 
 function CheckoutPage() {
@@ -14,15 +17,24 @@ function CheckoutPage() {
   const { courseId } = useParams()
   const navigate = useNavigate()
   const { getCourse, getEnrollment, createOrder } = useAppStore()
+  const status = useDataStatus({ orders: true })
   const [methodId, setMethodId] = useState('bca')
+  const action = useAsyncAction()
   const course = getCourse(courseId)
 
+  if (!status.ready) {
+    return (
+      <PaymentLayout step={0}>
+        <StatusView {...status} />
+      </PaymentLayout>
+    )
+  }
   if (!course) return <Navigate to="/kelas" replace />
   if (getEnrollment(courseId)) return <Navigate to={`/belajar/${courseId}`} replace />
 
-  const handleBuy = () => {
-    const order = createOrder(courseId, methodId)
-    navigate(`/pembayaran/${order.id}`)
+  const handleBuy = async () => {
+    const order = await action.run(() => createOrder(courseId, methodId))
+    if (order) navigate(`/pembayaran/${order.id}`)
   }
 
   return (
@@ -42,7 +54,10 @@ function CheckoutPage() {
               ]}
               total={course.price + ADMIN_FEE}
             >
-              <Button className="block-button" onClick={handleBuy}>Beli Sekarang</Button>
+              <Button className="block-button" onClick={handleBuy} disabled={action.pending} aria-busy={action.pending}>
+                {action.pending ? 'Memproses...' : 'Beli Sekarang'}
+              </Button>
+              {action.error && <p className="form-error action-error" role="alert">{action.error.message}</p>}
             </OrderSummary>
           </section>
         </div>

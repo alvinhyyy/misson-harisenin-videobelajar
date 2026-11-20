@@ -47,7 +47,7 @@ function validate(values) {
   return errors
 }
 
-function CourseFormModal({ open, course, onClose, onSubmit }) {
+function CourseFormModal({ open, course, submitting = false, onClose, onSubmit }) {
   const [values, setValues] = useState(() => toFormValues(course))
   const [errors, setErrors] = useState({})
   const isEdit = Boolean(course)
@@ -101,7 +101,7 @@ function CourseFormModal({ open, course, onClose, onSubmit }) {
   )
 
   return (
-    <Modal open={open} onClose={onClose} title={isEdit ? 'Edit Kelas' : 'Tambah Kelas Baru'} size="large">
+    <Modal open={open} onClose={submitting ? undefined : onClose} title={isEdit ? 'Edit Kelas' : 'Tambah Kelas Baru'} size="large">
       <form className="course-form" onSubmit={handleSubmit} noValidate>
         <div className="form-grid">
           <div className="form-span">{field('title', 'Judul Kelas', { placeholder: 'Contoh: Belajar UI/UX dari Nol' })}</div>
@@ -156,8 +156,10 @@ function CourseFormModal({ open, course, onClose, onSubmit }) {
         </div>
 
         <div className="modal-actions">
-          <Button variant="primary-color-3" onClick={onClose}>Batal</Button>
-          <Button type="submit">{isEdit ? 'Simpan Perubahan' : 'Tambah Kelas'}</Button>
+          <Button variant="primary-color-3" onClick={onClose} disabled={submitting}>Batal</Button>
+          <Button type="submit" disabled={submitting} aria-busy={submitting}>
+            {submitting ? 'Menyimpan...' : isEdit ? 'Simpan Perubahan' : 'Tambah Kelas'}
+          </Button>
         </div>
       </form>
     </Modal>

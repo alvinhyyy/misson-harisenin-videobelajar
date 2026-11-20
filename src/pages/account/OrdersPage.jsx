@@ -6,6 +6,9 @@ import Pagination from '../../components/ui/Pagination.jsx'
 import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx'
 import Toast from '../../components/ui/Toast.jsx'
 import { useAppStore } from '../../store/useAppStore.js'
+import StatusView from '../../components/ui/StatusView.jsx'
+import useDataStatus from '../../hooks/useDataStatus.js'
+import useAsyncAction from '../../hooks/useAsyncAction.js'
 import usePageTitle from '../../hooks/usePageTitle.js'
 import useToast from '../../hooks/useToast.js'
 
@@ -32,12 +35,14 @@ const sorters = {
 function OrdersPage() {
   usePageTitle('Pesanan Saya')
   const { orders, deleteOrder } = useAppStore()
+  const status = useDataStatus({ courses: false, orders: true })
   const [tab, setTab] = useState('all')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('newest')
   const [page, setPage] = useState(1)
   const [orderToDelete, setOrderToDelete] = useState(null)
   const toast = useToast()
+  const action = useAsyncAction()
 
   const keyword = query.trim().toLowerCase()
   const items = orders
@@ -54,9 +59,13 @@ function OrdersPage() {
     setPage(1)
   }
 
-  const confirmDelete = () => {
-    deleteOrder(orderToDelete.id)
-    toast.show(`Pesanan ${orderToDelete.invoice} telah dihapus`)
+  const confirmDelete = async () => {
+    const order = orderToDelete
+    const ok = await action.run(async () => {
+      await deleteOrder(order.id)
+      return true
+    })
+    toast.show(ok ? `Pesanan ${order.invoice} telah dihapus` : 'Gagal menghapus pesanan. Coba lagi.')
     setOrderToDelete(null)
   }
 
@@ -74,7 +83,9 @@ function OrdersPage() {
           onSortChange={setSort}
         />
 
-        {pageItems.length ? (
+        {!status.ready ? (
+          <StatusView {...status} label="Memuat pesanan..." />
+        ) : pageItems.length ? (
           <div className="list-stack">
             {pageItems.map((order) => (
               <OrderCard key={order.id} order={order} onDelete={setOrderToDelete} />
@@ -91,10 +102,11 @@ function OrdersPage() {
         open={Boolean(orderToDelete)}
         title={orderToDelete?.status === 'pending' ? 'Batalkan Pesanan' : 'Hapus Pesanan'}
         message={`Pesanan ${orderToDelete?.invoice} akan dihapus dari daftar. Lanjutkan?`}
-        confirmLabel="Ya, Hapus"
+        confirmLabel={action.pending ? 'Menghapus...' : 'Ya, Hapus'}
         variant="danger"
+        loading={action.pending}
         onConfirm={confirmDelete}
-        onCancel={() => setOrderToDelete(null)}
+        onCancel={() => !action.pending && setOrderToDelete(null)}
       />
       <Toast message={toast.message} onClose={toast.clear} />
     </AccountLayout>

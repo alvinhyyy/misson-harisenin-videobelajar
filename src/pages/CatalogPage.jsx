@@ -8,6 +8,8 @@ import Pagination from '../components/ui/Pagination.jsx'
 import Icon from '../components/ui/Icon.jsx'
 import { emptyFilters, filterGroups, sortOptions } from '../data/filters.js'
 import { useAppStore } from '../store/useAppStore.js'
+import StatusView from '../components/ui/StatusView.jsx'
+import useDataStatus from '../hooks/useDataStatus.js'
 import usePageTitle from '../hooks/usePageTitle.js'
 
 const PAGE_SIZE = 6
@@ -33,6 +35,7 @@ function matchesFilters(course, filters) {
 function CatalogPage() {
   usePageTitle('Semua Kelas')
   const { courses } = useAppStore()
+  const status = useDataStatus()
   const [filters, setFilters] = useState(emptyFilters)
   const [sort, setSort] = useState(null)
   const [query, setQuery] = useState('')
@@ -97,7 +100,9 @@ function CatalogPage() {
               <SearchInput value={query} onChange={handleQuery} />
             </div>
 
-            {pageItems.length ? (
+            {!status.ready ? (
+              <StatusView {...status} label="Memuat kelas..." />
+            ) : pageItems.length ? (
               <div className="course-grid catalog-grid">
                 {pageItems.map((course) => (
                   <CourseCard key={course.id} course={course} />

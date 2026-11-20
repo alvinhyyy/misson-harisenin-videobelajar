@@ -10,23 +10,26 @@ import useToast from '../hooks/useToast.js'
 
 function HomePage() {
   usePageTitle('Beranda')
-  const { courses, addCourse, updateCourse, deleteCourse } = useAppStore()
+  const { courses, coursesLoading, coursesError, reloadCourses, addCourse, updateCourse, deleteCourse } = useAppStore()
   const toast = useToast()
 
-  const handleAdd = (data) => {
-    addCourse(data)
-    toast.show('Kelas baru berhasil ditambahkan')
+  // Each handler returns true on success so the form/dialog knows whether to close
+  const run = async (action, successMessage) => {
+    try {
+      await action()
+      toast.show(successMessage)
+      return true
+    } catch (error) {
+      toast.show(error.message)
+      return false
+    }
   }
 
-  const handleUpdate = (id, data) => {
-    updateCourse(id, data)
-    toast.show('Perubahan kelas berhasil disimpan')
-  }
+  const handleAdd = (data) => run(() => addCourse(data), 'Kelas baru berhasil ditambahkan')
 
-  const handleDelete = (course) => {
-    deleteCourse(course.id)
-    toast.show(`"${course.title}" telah dihapus`)
-  }
+  const handleUpdate = (id, data) => run(() => updateCourse(id, data), 'Perubahan kelas berhasil disimpan')
+
+  const handleDelete = (course) => run(() => deleteCourse(course.id), `"${course.title}" telah dihapus`)
 
   return (
     <MainLayout>
@@ -44,6 +47,9 @@ function HomePage() {
           categories={categories}
           courses={courses}
           allCategory={ALL_CATEGORY}
+          loading={coursesLoading}
+          error={coursesError}
+          onRetry={reloadCourses}
           onAdd={handleAdd}
           onUpdate={handleUpdate}
           onDelete={handleDelete}

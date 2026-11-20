@@ -8,15 +8,25 @@ import InstructorInfo from '../components/course/InstructorInfo.jsx'
 import certificateImage from '../assets/certificate.png'
 import { lessons } from '../data/curriculum.js'
 import { useAppStore } from '../store/useAppStore.js'
+import StatusView from '../components/ui/StatusView.jsx'
+import useDataStatus from '../hooks/useDataStatus.js'
 import usePageTitle from '../hooks/usePageTitle.js'
 
 function CertificatePage() {
   usePageTitle('Sertifikat')
   const { courseId } = useParams()
   const { getCourse, getEnrollment } = useAppStore()
+  const status = useDataStatus({ orders: true })
   const course = getCourse(courseId)
   const enrollment = getEnrollment(courseId)
 
+  if (!status.ready) {
+    return (
+      <MainLayout>
+        <main className="home-container page-status"><StatusView {...status} /></main>
+      </MainLayout>
+    )
+  }
   if (!course) return <Navigate to="/profil/kelas" replace />
 
   const completed = lessons.filter((lesson) => enrollment?.completedLessons.includes(lesson.id)).length

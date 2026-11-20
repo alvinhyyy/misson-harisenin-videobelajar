@@ -9,6 +9,9 @@ import Accordion from '../../components/ui/Accordion.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { findPaymentMethod, getPaymentGuides } from '../../data/payments.js'
 import { useAppStore } from '../../store/useAppStore.js'
+import StatusView from '../../components/ui/StatusView.jsx'
+import useDataStatus from '../../hooks/useDataStatus.js'
+import useAsyncAction from '../../hooks/useAsyncAction.js'
 import usePageTitle from '../../hooks/usePageTitle.js'
 
 const PAYMENT_WINDOW_MS = 60 * 60 * 1000
@@ -18,9 +21,18 @@ function PaymentPage() {
   const { orderId } = useParams()
   const navigate = useNavigate()
   const { getOrder, getCourse, payOrder, profile } = useAppStore()
+  const status = useDataStatus({ orders: true })
   const [copied, setCopied] = useState(false)
+  const action = useAsyncAction()
   const order = getOrder(orderId)
 
+  if (!status.ready) {
+    return (
+      <PaymentLayout step={1}>
+        <StatusView {...status} />
+      </PaymentLayout>
+    )
+  }
   if (!order) return <Navigate to="/profil/pesanan" replace />
   if (order.status !== 'pending') return <Navigate to={`/pembayaran/${orderId}/status`} replace />
 
@@ -39,9 +51,9 @@ function PaymentPage() {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  const handlePay = () => {
-    payOrder(order.id)
-    navigate(`/pembayaran/${order.id}/status`)
+  const handlePay = async () => {
+    const paid = await action.run(() => payOrder(order.id))
+    if (paid) navigate(`/pembayaran/${order.id}/status`)
   }
 
   return (
@@ -75,8 +87,11 @@ function PaymentPage() {
             >
               <div className="button-row">
                 <Button variant="primary-color-3" to={`/pembayaran/${order.id}/ubah`}>Ganti Metode Pembayaran</Button>
-                <Button onClick={handlePay}>Bayar Sekarang</Button>
+                <Button onClick={handlePay} disabled={action.pending} aria-busy={action.pending}>
+                  {action.pending ? 'Memproses...' : 'Bayar Sekarang'}
+                </Button>
               </div>
+              {action.error && <p className="form-error action-error" role="alert">{action.error.message}</p>}
             </OrderSummary>
           </section>
 

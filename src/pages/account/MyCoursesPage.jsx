@@ -6,6 +6,8 @@ import Pagination from '../../components/ui/Pagination.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { lessons } from '../../data/curriculum.js'
 import { useAppStore } from '../../store/useAppStore.js'
+import StatusView from '../../components/ui/StatusView.jsx'
+import useDataStatus from '../../hooks/useDataStatus.js'
 import usePageTitle from '../../hooks/usePageTitle.js'
 
 const PAGE_SIZE = 3
@@ -20,6 +22,7 @@ const totalMinutes = lessons.reduce((sum, lesson) => sum + (lesson.type === 'vid
 function MyCoursesPage() {
   usePageTitle('Kelas Saya')
   const { enrollments, getCourse } = useAppStore()
+  const status = useDataStatus({ orders: true })
   const [tab, setTab] = useState('all')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
@@ -59,7 +62,9 @@ function MyCoursesPage() {
           }}
         />
 
-        {pageItems.length ? (
+        {!status.ready ? (
+          <StatusView {...status} label="Memuat kelas kamu..." />
+        ) : pageItems.length ? (
           <div className="list-stack">
             {pageItems.map(({ course, completed }) => (
               <MyCourseCard

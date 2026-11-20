@@ -547,3 +547,98 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* API STATUS */
+
+.status-view {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    gap: 12px;
+    padding: 56px 16px;
+    color: var(--dark-secondary-text);
+    text-align: center;
+}
+
+.status-view p {
+    margin: 0;
+}
+
+.status-view-error {
+    border: 1px dashed var(--main-tertiary-color-red-3);
+    border-radius: 8px;
+    background: var(--main-tertiary-color-red-5);
+}
+
+.status-view-error .body-medium-bold {
+    color: var(--main-tertiary-color-red-1);
+}
+
+.spinner {
+    width: 36px;
+    height: 36px;
+    border: 4px solid var(--main-primary-color-green-4);
+    border-top-color: var(--main-primary-color-green-1);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.page-status {
+    padding: 64px 0;
+}
+
+.action-error {
+    margin-top: 12px;
+    text-align: center;
+}
+
+.skeleton {
+    display: block;
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--greyscale-100) 25%, var(--greyscale-200) 50%, var(--greyscale-100) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.2s ease-in-out infinite;
+}
+
+.course-card-skeleton {
+    gap: 12px;
+}
+
+.skeleton-image {
+    aspect-ratio: 16 / 9;
+    border-radius: 8px;
+}
+
+.skeleton-title {
+    width: 80%;
+    height: 22px;
+}
+
+.skeleton-line {
+    height: 14px;
+}
+
+.skeleton-short {
+    width: 60%;
+}
+
+.skeleton-footer {
+    height: 28px;
+    margin-top: 12px;
+}
+
+@keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spinner,
+    .skeleton {
+        animation-duration: 3s;
+    }
+}

@@ -10,6 +10,8 @@ import ReviewModal from '../components/learning/ReviewModal.jsx'
 import Toast from '../components/ui/Toast.jsx'
 import { lessons, modules, QUIZ_RULES } from '../data/curriculum.js'
 import { useAppStore } from '../store/useAppStore.js'
+import StatusView from '../components/ui/StatusView.jsx'
+import useDataStatus from '../hooks/useDataStatus.js'
 import usePageTitle from '../hooks/usePageTitle.js'
 import useToast from '../hooks/useToast.js'
 
@@ -17,6 +19,7 @@ function LearningPage() {
   const { courseId, lessonId } = useParams()
   const navigate = useNavigate()
   const store = useAppStore()
+  const status = useDataStatus({ orders: true })
   const [reviewOpen, setReviewOpen] = useState(false)
   const toast = useToast()
 
@@ -27,6 +30,11 @@ function LearningPage() {
   const lesson = lessons.find((item) => item.id === lessonId) ?? fallbackLesson
   usePageTitle(lesson.title)
 
+  if (!status.ready) {
+    return (
+      <main className="home-container page-status"><StatusView {...status} label="Menyiapkan kelas..." /></main>
+    )
+  }
   if (!course) return <Navigate to="/kelas" replace />
   if (!enrollment) return <Navigate to={`/kelas/${courseId}`} replace />
 
