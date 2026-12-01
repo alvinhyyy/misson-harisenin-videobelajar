@@ -1,8 +1,8 @@
 # Video Belajar — React
 
 Interactive Video Belajar website built with React + Vite. Courses and orders are stored in a
-REST API ([MockAPI](https://mockapi.io)) and consumed with Axios.
-The assignment brief (Mission Advance Front End 1: API integration) is in [`docs/`](docs/).
+REST API ([MockAPI](https://mockapi.io)), fetched with Axios, and kept in a **Redux Toolkit** store.
+The assignment brief (Mission Front End Advanced - 2: Redux state management) is in [`docs/`](docs/).
 
 **Live demo:** https://misson-harisenin-videobelajar.vercel.app
 
@@ -112,23 +112,51 @@ Profile, learning progress, quiz results and reviews are stored in the browser's
 To reset them, open DevTools → **Application** → **Local Storage** → delete the keys starting
 with `videobelajar:`, then refresh (or use an incognito window).
 
-## Data & API
+## State Management (Redux Toolkit)
 
 ```
-Component ──props──▶ Page ──useAppStore()──▶ AppStore (Context)
-                                              ├── useCourses() ─┐
-                                              └── useOrders()  ─┴─▶ useApiCollection ──▶ services/api ──Axios──▶ MockAPI
+            ┌──────────── useSelector ────────────┐
+            ▼                                     │
+Component (e.g. CourseListView) ──dispatch(thunk)──▶ Redux store ──services/api──Axios──▶ MockAPI
+                                                   (src/store/redux)
 ```
+
+The store lives in [`src/store/redux/store.js`](src/store/redux/store.js) and is connected to the
+app with `<Provider store={store}>` in [`src/main.jsx`](src/main.jsx).
+
+| Slice | Initial state | What it holds | Source |
+| ----- | ------------- | ------------- | ------ |
+| [`courses`](src/store/redux/slices/coursesSlice.js) | `{ items: [], status: 'idle', error: null }` | Course list | MockAPI `/courses` |
+| [`orders`](src/store/redux/slices/ordersSlice.js) | `{ items: [], status: 'idle', error: null }` | Orders and payments | MockAPI `/orders` |
+| [`profile`](src/store/redux/slices/profileSlice.js) | sample profile | Name, email, phone, photo | `localStorage` |
+| [`learning`](src/store/redux/slices/learningSlice.js) | sample progress | Completed lessons, quiz results | `localStorage` |
+| [`reviews`](src/store/redux/slices/reviewsSlice.js) | sample reviews | Course reviews | `localStorage` |
+
+How the API data flows:
+
+1. [`useInitialData`](src/hooks/useInitialData.js) dispatches `fetchCourses()` and `fetchOrders()`
+   when the app starts.
+2. Each thunk (`createAsyncThunk`) calls a function from [`services/api`](src/services/api/), and
+   the slice's reducers store the response (`pending` → `loading`, `fulfilled` → `items`,
+   `rejected` → `error`).
+3. Components read the data with `useSelector`, e.g.
+   [`CourseListView`](src/components/home/CourseListView.jsx) uses `useSelector(selectCourses)`.
+4. Add, edit and delete dispatch `createCourse`, `updateCourse`, `deleteCourse` (and the order
+   thunks). Each one calls the API first and then updates the store with the server response.
+
+Custom hooks built on top of the store: [`useDataStatus`](src/hooks/useDataStatus.js) (combined
+loading/error state with retry), [`useAsyncAction`](src/hooks/useAsyncAction.js) (pending/error
+state for a button) and [`useInitialData`](src/hooks/useInitialData.js).
+
+Install [Redux DevTools](https://github.com/reduxjs/redux-devtools) in the browser to watch the
+actions and state change while using the app.
+
+## API
 
 - [`src/services/api/client.js`](src/services/api/client.js): Axios instance. The base URL comes from
   `VITE_API_BASE_URL`, and interceptors turn network/HTTP failures into readable error messages.
 - [`courseService`](src/services/api/courseService.js) and [`orderService`](src/services/api/orderService.js):
-  one function per operation.
-- [`useApiCollection`](src/hooks/useApiCollection.js): custom hook that loads a resource and keeps
-  `items`, `loading` and `error` in state. Its `create`, `update` and `remove` call the API first,
-  then sync the list with the server response.
-- [`AppStore`](src/store/AppStore.jsx) (React Context) shares the data with every page; components
-  receive values and callbacks through props.
+  one function per operation (`getAll`, `getById`, `create`, `update`, `remove`).
 
 | Operation | HTTP request            | Where in the UI                                          |
 | --------- | ----------------------- | -------------------------------------------------------- |
@@ -143,8 +171,9 @@ Component ──props──▶ Page ──useAppStore()──▶ AppStore (Conte
 Every request shows a loading state (skeleton cards or a spinner, and disabled buttons while
 saving). Failed requests show an error message with a **Coba Lagi** button.
 
-Data that is not part of the API stays in the browser's `localStorage`: profile, learning progress,
-quiz results and reviews. A course counts as purchased when it has a paid order in the API.
+Data that is not part of the API (the `profile`, `learning` and `reviews` slices) is saved to the
+browser's `localStorage`. A course counts as purchased when it has a paid order in the API
+(`selectEnrollments` in the `learning` slice).
 
 ## Project Structure
 
@@ -156,20 +185,20 @@ src/
 ├── components/
 │   ├── ui/            # Button, Modal, ConfirmDialog, Accordion, Tabs, Dropdown, Pagination, ...
 │   ├── layout/        # Navbar, ProfileMenu, Footer, MainLayout, AccountLayout, PaymentLayout
-│   ├── home/          # HeroBanner, CourseSection, CourseCard, CourseFormModal, NewsletterBanner
+│   ├── home/          # HeroBanner, CourseSection, CourseListView, CourseCard, CourseFormModal, ...
 │   ├── course/        # FilterPanel, CourseSummaryCard, ReviewCard, InstructorInfo
 │   ├── payment/       # PaymentMethodSelector, OrderSummary, MethodLogo, CountdownBanner
 │   ├── account/       # MyCourseCard, OrderCard, ListToolbar
 │   └── learning/      # LearningHeader, ModuleSidebar, VideoLesson, QuizLesson, ...
 ├── data/              # static data and API seed records (courses, orders, curriculum, ...)
-├── hooks/             # useApiCollection, useCourses, useOrders, useAsyncAction, useDataStatus, ...
+├── hooks/             # useInitialData, useDataStatus, useAsyncAction, usePageTitle, useToast
 ├── pages/             # one file per route
 ├── services/api/      # Axios client + one service per API resource
-├── store/             # AppStore (shared state + actions)
+├── store/redux/       # store.js, slices/ (courses, orders, profile, learning, reviews), persist.js
 ├── styles/            # design tokens, component and page styles
 └── utils/             # formatting helpers
 ```
 
 Responsive layouts use CSS media queries (1200px, 900px, and 600px breakpoints).
 
-Previous missions are kept as git tags: `mission-3-html` (HTML/CSS), `mission-intermediate-fe1a` (static React) and `mission-intermediate-fe2` (useState & local CRUD).
+Previous missions are kept as git tags: `mission-3-html` (HTML/CSS), `mission-intermediate-fe1a` (static React), `mission-intermediate-fe2` (useState & local CRUD) and `mission-advance-fe1` (API with Context).

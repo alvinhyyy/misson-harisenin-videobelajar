@@ -7,7 +7,8 @@ import SearchInput from '../components/ui/SearchInput.jsx'
 import Pagination from '../components/ui/Pagination.jsx'
 import Icon from '../components/ui/Icon.jsx'
 import { emptyFilters, filterGroups, sortOptions } from '../data/filters.js'
-import { useAppStore } from '../store/useAppStore.js'
+import { useSelector } from 'react-redux'
+import { selectCourses } from '../store/redux/slices/coursesSlice.js'
 import StatusView from '../components/ui/StatusView.jsx'
 import useDataStatus from '../hooks/useDataStatus.js'
 import usePageTitle from '../hooks/usePageTitle.js'
@@ -34,7 +35,7 @@ function matchesFilters(course, filters) {
 
 function CatalogPage() {
   usePageTitle('Semua Kelas')
-  const { courses } = useAppStore()
+  const courses = useSelector(selectCourses)
   const status = useDataStatus()
   const [filters, setFilters] = useState(emptyFilters)
   const [sort, setSort] = useState(null)

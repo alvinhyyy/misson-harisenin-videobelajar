@@ -5,7 +5,8 @@ import OrderCard from '../../components/account/OrderCard.jsx'
 import Pagination from '../../components/ui/Pagination.jsx'
 import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx'
 import Toast from '../../components/ui/Toast.jsx'
-import { useAppStore } from '../../store/useAppStore.js'
+import { useDispatch, useSelector } from 'react-redux'
+import { deleteOrder, selectOrders } from '../../store/redux/slices/ordersSlice.js'
 import StatusView from '../../components/ui/StatusView.jsx'
 import useDataStatus from '../../hooks/useDataStatus.js'
 import useAsyncAction from '../../hooks/useAsyncAction.js'
@@ -34,7 +35,8 @@ const sorters = {
 
 function OrdersPage() {
   usePageTitle('Pesanan Saya')
-  const { orders, deleteOrder } = useAppStore()
+  const dispatch = useDispatch()
+  const orders = useSelector(selectOrders)
   const status = useDataStatus({ courses: false, orders: true })
   const [tab, setTab] = useState('all')
   const [query, setQuery] = useState('')
@@ -62,7 +64,7 @@ function OrdersPage() {
   const confirmDelete = async () => {
     const order = orderToDelete
     const ok = await action.run(async () => {
-      await deleteOrder(order.id)
+      await dispatch(deleteOrder(order.id)).unwrap()
       return true
     })
     toast.show(ok ? `Pesanan ${order.invoice} telah dihapus` : 'Gagal menghapus pesanan. Coba lagi.')

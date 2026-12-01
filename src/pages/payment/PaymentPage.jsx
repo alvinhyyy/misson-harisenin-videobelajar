@@ -8,7 +8,10 @@ import CourseSummaryCard from '../../components/course/CourseSummaryCard.jsx'
 import Accordion from '../../components/ui/Accordion.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { findPaymentMethod, getPaymentGuides } from '../../data/payments.js'
-import { useAppStore } from '../../store/useAppStore.js'
+import { useDispatch, useSelector } from 'react-redux'
+import { selectCourseById } from '../../store/redux/slices/coursesSlice.js'
+import { payOrder, selectOrderById } from '../../store/redux/slices/ordersSlice.js'
+import { selectProfile } from '../../store/redux/slices/profileSlice.js'
 import StatusView from '../../components/ui/StatusView.jsx'
 import useDataStatus from '../../hooks/useDataStatus.js'
 import useAsyncAction from '../../hooks/useAsyncAction.js'
@@ -20,11 +23,13 @@ function PaymentPage() {
   usePageTitle('Pembayaran')
   const { orderId } = useParams()
   const navigate = useNavigate()
-  const { getOrder, getCourse, payOrder, profile } = useAppStore()
+  const dispatch = useDispatch()
+  const profile = useSelector(selectProfile)
   const status = useDataStatus({ orders: true })
   const [copied, setCopied] = useState(false)
   const action = useAsyncAction()
-  const order = getOrder(orderId)
+  const order = useSelector((state) => selectOrderById(state, orderId))
+  const course = useSelector((state) => selectCourseById(state, order?.courseId))
 
   if (!status.ready) {
     return (
@@ -36,7 +41,6 @@ function PaymentPage() {
   if (!order) return <Navigate to="/profil/pesanan" replace />
   if (order.status !== 'pending') return <Navigate to={`/pembayaran/${orderId}/status`} replace />
 
-  const course = getCourse(order.courseId)
   const method = findPaymentMethod(order.methodId)
   const vaNumber = order.vaNumber ?? `${method.prefix} ${profile.phone}`
   const guides = getPaymentGuides(method)
@@ -52,7 +56,7 @@ function PaymentPage() {
   }
 
   const handlePay = async () => {
-    const paid = await action.run(() => payOrder(order.id))
+    const paid = await action.run(() => dispatch(payOrder(order.id)).unwrap())
     if (paid) navigate(`/pembayaran/${order.id}/status`)
   }
 

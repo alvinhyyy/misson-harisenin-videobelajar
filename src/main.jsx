@@ -1,16 +1,17 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
+import { Provider } from 'react-redux'
 import './styles/main.css'
 import App from './App.jsx'
-import { AppStoreProvider } from './store/AppStore.jsx'
+import { store } from './store/redux/store.js'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter>
-      <AppStoreProvider>
+    <Provider store={store}>
+      <BrowserRouter>
         <App />
-      </AppStoreProvider>
-    </BrowserRouter>
+      </BrowserRouter>
+    </Provider>
   </StrictMode>,
 )

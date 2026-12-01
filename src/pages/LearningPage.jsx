@@ -9,7 +9,11 @@ import QuizLesson from '../components/learning/QuizLesson.jsx'
 import ReviewModal from '../components/learning/ReviewModal.jsx'
 import Toast from '../components/ui/Toast.jsx'
 import { lessons, modules, QUIZ_RULES } from '../data/curriculum.js'
-import { useAppStore } from '../store/useAppStore.js'
+import { useDispatch, useSelector } from 'react-redux'
+import { selectCourseById } from '../store/redux/slices/coursesSlice.js'
+import { lessonCompleted, quizResultReset, quizResultSaved, selectEnrollment, selectQuizResult } from '../store/redux/slices/learningSlice.js'
+import { selectProfile } from '../store/redux/slices/profileSlice.js'
+import { reviewAdded } from '../store/redux/slices/reviewsSlice.js'
 import StatusView from '../components/ui/StatusView.jsx'
 import useDataStatus from '../hooks/useDataStatus.js'
 import usePageTitle from '../hooks/usePageTitle.js'
@@ -18,16 +22,18 @@ import useToast from '../hooks/useToast.js'
 function LearningPage() {
   const { courseId, lessonId } = useParams()
   const navigate = useNavigate()
-  const store = useAppStore()
+  const dispatch = useDispatch()
+  const profile = useSelector(selectProfile)
   const status = useDataStatus({ orders: true })
   const [reviewOpen, setReviewOpen] = useState(false)
   const toast = useToast()
 
-  const course = store.getCourse(courseId)
-  const enrollment = store.getEnrollment(courseId)
+  const course = useSelector((state) => selectCourseById(state, courseId))
+  const enrollment = useSelector((state) => selectEnrollment(state, courseId))
   const completedLessons = enrollment?.completedLessons ?? []
   const fallbackLesson = lessons.find((item) => !completedLessons.includes(item.id)) ?? lessons[0]
   const lesson = lessons.find((item) => item.id === lessonId) ?? fallbackLesson
+  const savedQuizResult = useSelector((state) => selectQuizResult(state, courseId, lesson.id))
   usePageTitle(lesson.title)
 
   if (!status.ready) {
@@ -45,7 +51,7 @@ function LearningPage() {
   const courseDone = completedCount === lessons.length
 
   const goTo = (target) => target && navigate(`/belajar/${courseId}/${target.id}`)
-  const complete = () => store.completeLesson(courseId, lesson.id)
+  const complete = () => dispatch(lessonCompleted({ courseId, lessonId: lesson.id }))
 
   const handleNext = () => {
     if (lesson.type === 'video' || lesson.type === 'summary') complete()
@@ -53,13 +59,13 @@ function LearningPage() {
   }
 
   const handleQuizSubmit = (result) => {
-    store.saveQuizResult(courseId, lesson.id, result)
+    dispatch(quizResultSaved({ courseId, lessonId: lesson.id, result }))
     const { passingScore } = QUIZ_RULES[lesson.id === 'pretest' ? 'pretest' : 'quiz']
     if (passingScore === null || result.score >= passingScore) complete()
   }
 
   const handleReview = (review) => {
-    store.addReview(courseId, review)
+    dispatch(reviewAdded({ courseId, ...review, author: profile }))
     setReviewOpen(false)
     toast.show('Terima kasih! Review kamu sudah tersimpan')
   }
@@ -70,10 +76,10 @@ function LearningPage() {
     return (
       <QuizLesson
         lesson={lesson}
-        savedResult={store.getQuizResult(courseId, lesson.id)}
+        savedResult={savedQuizResult}
         courseDone={courseDone}
         onSubmit={handleQuizSubmit}
-        onRetry={() => store.resetQuizResult(courseId, lesson.id)}
+        onRetry={() => dispatch(quizResultReset({ courseId, lessonId: lesson.id }))}
         onContinue={next ? () => goTo(next) : undefined}
       />
     )
@@ -81,7 +87,7 @@ function LearningPage() {
 
   return (
     <div className="learning-page">
-      <LearningHeader course={course} completed={completedCount} total={lessons.length} avatar={store.profile.avatar} />
+      <LearningHeader course={course} completed={completedCount} total={lessons.length} avatar={profile.avatar} />
 
       <div className="learning-layout">
         <main className="learning-main" key={lesson.id}>

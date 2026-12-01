@@ -5,7 +5,9 @@ import MyCourseCard from '../../components/account/MyCourseCard.jsx'
 import Pagination from '../../components/ui/Pagination.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { lessons } from '../../data/curriculum.js'
-import { useAppStore } from '../../store/useAppStore.js'
+import { useSelector } from 'react-redux'
+import { selectCourses } from '../../store/redux/slices/coursesSlice.js'
+import { selectEnrollments } from '../../store/redux/slices/learningSlice.js'
 import StatusView from '../../components/ui/StatusView.jsx'
 import useDataStatus from '../../hooks/useDataStatus.js'
 import usePageTitle from '../../hooks/usePageTitle.js'
@@ -21,7 +23,8 @@ const totalMinutes = lessons.reduce((sum, lesson) => sum + (lesson.type === 'vid
 
 function MyCoursesPage() {
   usePageTitle('Kelas Saya')
-  const { enrollments, getCourse } = useAppStore()
+  const courses = useSelector(selectCourses)
+  const enrollments = useSelector(selectEnrollments)
   const status = useDataStatus({ orders: true })
   const [tab, setTab] = useState('all')
   const [query, setQuery] = useState('')
@@ -30,7 +33,7 @@ function MyCoursesPage() {
   const keyword = query.trim().toLowerCase()
   const items = enrollments
     .map((enrollment) => ({
-      course: getCourse(enrollment.courseId),
+      course: courses.find((course) => course.id === enrollment.courseId),
       completed: lessons.filter((lesson) => enrollment.completedLessons.includes(lesson.id)).length,
     }))
     .filter((item) => item.course)

@@ -6,7 +6,10 @@ import OrderSummary from '../../components/payment/OrderSummary.jsx'
 import CourseSummaryCard from '../../components/course/CourseSummaryCard.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { ADMIN_FEE } from '../../data/payments.js'
-import { useAppStore } from '../../store/useAppStore.js'
+import { useDispatch, useSelector } from 'react-redux'
+import { selectCourseById } from '../../store/redux/slices/coursesSlice.js'
+import { createOrder } from '../../store/redux/slices/ordersSlice.js'
+import { selectEnrollment } from '../../store/redux/slices/learningSlice.js'
 import StatusView from '../../components/ui/StatusView.jsx'
 import useDataStatus from '../../hooks/useDataStatus.js'
 import useAsyncAction from '../../hooks/useAsyncAction.js'
@@ -16,11 +19,12 @@ function CheckoutPage() {
   usePageTitle('Metode Pembayaran')
   const { courseId } = useParams()
   const navigate = useNavigate()
-  const { getCourse, getEnrollment, createOrder } = useAppStore()
+  const dispatch = useDispatch()
   const status = useDataStatus({ orders: true })
   const [methodId, setMethodId] = useState('bca')
   const action = useAsyncAction()
-  const course = getCourse(courseId)
+  const course = useSelector((state) => selectCourseById(state, courseId))
+  const enrollment = useSelector((state) => selectEnrollment(state, courseId))
 
   if (!status.ready) {
     return (
@@ -30,10 +34,10 @@ function CheckoutPage() {
     )
   }
   if (!course) return <Navigate to="/kelas" replace />
-  if (getEnrollment(courseId)) return <Navigate to={`/belajar/${courseId}`} replace />
+  if (enrollment) return <Navigate to={`/belajar/${courseId}`} replace />
 
   const handleBuy = async () => {
-    const order = await action.run(() => createOrder(courseId, methodId))
+    const order = await action.run(() => dispatch(createOrder({ courseId, methodId })).unwrap())
     if (order) navigate(`/pembayaran/${order.id}`)
   }
 

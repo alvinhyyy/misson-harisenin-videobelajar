@@ -5,7 +5,9 @@ import PaymentMethodSelector from '../../components/payment/PaymentMethodSelecto
 import OrderSummary from '../../components/payment/OrderSummary.jsx'
 import CourseSummaryCard from '../../components/course/CourseSummaryCard.jsx'
 import Button from '../../components/ui/Button.jsx'
-import { useAppStore } from '../../store/useAppStore.js'
+import { useDispatch, useSelector } from 'react-redux'
+import { selectCourseById } from '../../store/redux/slices/coursesSlice.js'
+import { changeOrderMethod, selectOrderById } from '../../store/redux/slices/ordersSlice.js'
 import StatusView from '../../components/ui/StatusView.jsx'
 import useDataStatus from '../../hooks/useDataStatus.js'
 import useAsyncAction from '../../hooks/useAsyncAction.js'
@@ -15,9 +17,10 @@ function ChangePaymentPage() {
   usePageTitle('Ubah Metode Pembayaran')
   const { orderId } = useParams()
   const navigate = useNavigate()
-  const { getOrder, getCourse, updateOrderMethod } = useAppStore()
+  const dispatch = useDispatch()
   const status = useDataStatus({ orders: true })
-  const order = getOrder(orderId)
+  const order = useSelector((state) => selectOrderById(state, orderId))
+  const course = useSelector((state) => selectCourseById(state, order?.courseId))
   const [selectedMethod, setMethodId] = useState(null)
   const action = useAsyncAction()
 
@@ -31,12 +34,11 @@ function ChangePaymentPage() {
   if (!order) return <Navigate to="/profil/pesanan" replace />
   if (order.status !== 'pending') return <Navigate to={`/pembayaran/${orderId}/status`} replace />
 
-  const course = getCourse(order.courseId)
 
   const methodId = selectedMethod ?? order.methodId
 
   const handleSave = async () => {
-    const updated = await action.run(() => updateOrderMethod(order.id, methodId))
+    const updated = await action.run(() => dispatch(changeOrderMethod({ id: order.id, methodId })).unwrap())
     if (updated) navigate(`/pembayaran/${order.id}`)
   }
 

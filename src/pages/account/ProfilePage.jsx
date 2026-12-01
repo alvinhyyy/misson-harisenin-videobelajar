@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import AccountLayout from '../../components/layout/AccountLayout.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Toast from '../../components/ui/Toast.jsx'
-import { useAppStore } from '../../store/useAppStore.js'
+import { useDispatch, useSelector } from 'react-redux'
+import { profileUpdated, selectProfile } from '../../store/redux/slices/profileSlice.js'
 import usePageTitle from '../../hooks/usePageTitle.js'
 import useToast from '../../hooks/useToast.js'
 
@@ -18,7 +19,9 @@ function validate(values) {
 
 function ProfilePage() {
   usePageTitle('Profil Saya')
-  const { profile, updateProfile } = useAppStore()
+  const dispatch = useDispatch()
+  const profile = useSelector(selectProfile)
+  const updateProfile = (changes) => dispatch(profileUpdated(changes))
   const [values, setValues] = useState(profile)
   const [errors, setErrors] = useState({})
   const fileInput = useRef(null)

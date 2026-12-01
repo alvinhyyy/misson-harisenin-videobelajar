@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Icon from '../ui/Icon.jsx'
 import { accountMenu } from '../../data/navigation.js'
-import { useAppStore } from '../../store/useAppStore.js'
+import { useSelector } from 'react-redux'
+import { selectProfile } from '../../store/redux/slices/profileSlice.js'
 
 function ProfileMenu() {
-  const { profile } = useAppStore()
+  const profile = useSelector(selectProfile)
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   const navigate = useNavigate()

@@ -9,16 +9,21 @@ import CourseSummaryCard from '../components/course/CourseSummaryCard.jsx'
 import ReviewCard from '../components/course/ReviewCard.jsx'
 import CourseCard from '../components/home/CourseCard.jsx'
 import { longDescription, syllabus, tutorBio } from '../data/curriculum.js'
-import { useAppStore } from '../store/useAppStore.js'
+import { useSelector } from 'react-redux'
+import { selectCourseById, selectCourses } from '../store/redux/slices/coursesSlice.js'
+import { selectEnrollment } from '../store/redux/slices/learningSlice.js'
+import { selectCourseReviews } from '../store/redux/slices/reviewsSlice.js'
 import StatusView from '../components/ui/StatusView.jsx'
 import useDataStatus from '../hooks/useDataStatus.js'
 import usePageTitle from '../hooks/usePageTitle.js'
 
 function CourseDetailPage() {
   const { courseId } = useParams()
-  const { courses, getCourse, getEnrollment, getCourseReviews } = useAppStore()
+  const courses = useSelector(selectCourses)
   const status = useDataStatus({ orders: true })
-  const course = getCourse(courseId)
+  const course = useSelector((state) => selectCourseById(state, courseId))
+  const enrolled = Boolean(useSelector((state) => selectEnrollment(state, courseId)))
+  const reviews = useSelector((state) => selectCourseReviews(state, courseId))
   usePageTitle(course?.title ?? 'Kelas')
 
   if (!status.ready) {
@@ -30,8 +35,6 @@ function CourseDetailPage() {
   }
   if (!course) return <Navigate to="/kelas" replace />
 
-  const enrolled = Boolean(getEnrollment(courseId))
-  const reviews = getCourseReviews(courseId)
   const related = courses
     .filter((item) => item.id !== course.id)
     .sort((a, b) => Number(b.category === course.category) - Number(a.category === course.category))

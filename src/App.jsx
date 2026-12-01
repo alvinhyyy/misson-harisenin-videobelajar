@@ -14,6 +14,7 @@ import PaymentStatusPage from './pages/payment/PaymentStatusPage.jsx'
 import ProfilePage from './pages/account/ProfilePage.jsx'
 import MyCoursesPage from './pages/account/MyCoursesPage.jsx'
 import OrdersPage from './pages/account/OrdersPage.jsx'
+import useInitialData from './hooks/useInitialData.js'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -24,6 +25,8 @@ function ScrollToTop() {
 }
 
 function App() {
+  useInitialData()
+
   return (
     <>
       <ScrollToTop />

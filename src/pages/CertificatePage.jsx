@@ -7,7 +7,9 @@ import RatingStars from '../components/ui/RatingStars.jsx'
 import InstructorInfo from '../components/course/InstructorInfo.jsx'
 import certificateImage from '../assets/certificate.png'
 import { lessons } from '../data/curriculum.js'
-import { useAppStore } from '../store/useAppStore.js'
+import { useSelector } from 'react-redux'
+import { selectCourseById } from '../store/redux/slices/coursesSlice.js'
+import { selectEnrollment } from '../store/redux/slices/learningSlice.js'
 import StatusView from '../components/ui/StatusView.jsx'
 import useDataStatus from '../hooks/useDataStatus.js'
 import usePageTitle from '../hooks/usePageTitle.js'
@@ -15,10 +17,9 @@ import usePageTitle from '../hooks/usePageTitle.js'
 function CertificatePage() {
   usePageTitle('Sertifikat')
   const { courseId } = useParams()
-  const { getCourse, getEnrollment } = useAppStore()
   const status = useDataStatus({ orders: true })
-  const course = getCourse(courseId)
-  const enrollment = getEnrollment(courseId)
+  const course = useSelector((state) => selectCourseById(state, courseId))
+  const enrollment = useSelector((state) => selectEnrollment(state, courseId))
 
   if (!status.ready) {
     return (
