@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "seed:api": "node scripts/seed-api.mjs"
+    "seed:api": "node scripts/seed-api.mjs",
+    "db:build": "node database/scripts/build.mjs"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.16.0",
