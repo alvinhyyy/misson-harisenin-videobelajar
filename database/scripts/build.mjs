@@ -1,7 +1,8 @@
 // Builds every database deliverable from model.mjs:
 //   database/schema.sql, database/erd/* (PNG, PDF, draw.io) and database/docs/*.pdf
-// Usage: node database/scripts/build.mjs [sql|erd|docs]   (no argument = everything)
-import { mkdirSync, writeFileSync } from 'node:fs'
+//   (A4 documentation + 16:9 slide deck with a transparent background for the submission template)
+// Usage: node database/scripts/build.mjs [sql|erd|docs|slides]   (no argument = everything)
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -694,6 +695,298 @@ async function buildDocs() {
   }
 }
 
+/* ---------- Slides (16:9 deck, transparent background) ---------- */
+
+// Content blocks for the slide deck. The page script below flows them into 1920x1080 slides,
+// splitting long tables and lists across slides. The background stays transparent so the deck
+// can be laid over a presentation template.
+function slideBlocks() {
+  const code = (text) => `<code>${escapeHtml(text)}</code>`
+  const totalIndexes = tables.reduce((count, table) => count + (table.indexes?.length ?? 0), 0)
+  const blocks = []
+  const section = (title, subtitle = '') => blocks.push({ t: 'section', title, subtitle })
+
+  section('Entity Relationship Diagram (ERD)', `Edu Course (videobelajar) · MySQL 8 · ${tables.length} tabel, ${relations.length} foreign key, ${totalIndexes} index`)
+  blocks.push({ t: 'erd' })
+
+  section('Dokumentasi Skema Database', `${meta.mission} — Website Edu Course (videobelajar)`)
+  blocks.push({
+    t: 'meta',
+    rows: [
+      ['RDBMS', escapeHtml(meta.rdbms)],
+      ['Nama database', code(meta.database)],
+      ['Jumlah', `${tables.length} tabel, ${relations.length} foreign key, ${totalIndexes} secondary index (di luar primary key)`],
+      ['Sumber analisis', 'Desain Figma Edu Course/videobelajar: beranda, katalog, detail kelas, pembayaran, Kelas Saya, Pesanan Saya, profil, halaman belajar, pretest/quiz, review, sertifikat'],
+      ['Isi', '0. Ringkasan analisis kebutuhan data · 1. Naming convention · 2. Daftar tabel dan relasi · 3. Justifikasi tipe data per kolom · 4. Strategi indexing'],
+    ],
+  })
+
+  section('0. Ringkasan Analisis Kebutuhan Data', 'Entitas pada brief dipetakan menjadi tabel database')
+  blocks.push({ t: 'p', html: 'Beberapa entitas dipecah menjadi lebih dari satu tabel karena desain Figma membutuhkan data tambahan: soal dan pilihan jawaban untuk Pretest/Quiz, progres materi dan hasil quiz untuk Kelas Saya, serta metode pembayaran untuk Pembayaran.' })
+  blocks.push({
+    t: 'table',
+    cols: [{ label: 'Entitas (brief)', width: '34%' }, { label: 'Tabel di database' }],
+    rows: entityMap.map((entry) => [escapeHtml(entry.entity), entry.tables.map(code).join(', ')]),
+  })
+
+  section('0. Ringkasan: Daftar Tabel', `${tables.length} tabel dalam empat kelompok`)
+  blocks.push({
+    t: 'table',
+    cols: [{ label: 'Tabel', width: '20%' }, { label: 'Kelompok', width: '20%' }, { label: 'Keterangan' }],
+    rows: tables.map((table) => [code(table.name), escapeHtml(GROUPS[table.group].label), escapeHtml(table.description)]),
+  })
+
+  section('1. Naming Convention', 'Aturan penamaan tabel, kolom, key, dan index yang dipakai konsisten di seluruh skema')
+  blocks.push({
+    t: 'table',
+    cols: [{ label: 'Objek', width: '22%' }, { label: 'Aturan', width: '46%' }, { label: 'Contoh' }],
+    rows: namingRules.map((rule) => [escapeHtml(rule.object), escapeHtml(rule.rule), code(rule.example)]),
+  })
+  section('1. Naming Convention: Alasan Pemilihan')
+  blocks.push({ t: 'list', items: namingReasons.map(escapeHtml) })
+
+  section('2. Daftar Tabel dan Relasi', 'Setiap baris = satu foreign key · 1 : N satu ke banyak · 1 : 0..1 satu ke nol-atau-satu · M : N banyak ke banyak')
+  blocks.push({
+    t: 'table',
+    cols: [{ label: 'Tabel Induk', width: '14%' }, { label: 'Tabel Anak', width: '16%' }, { label: 'Kardinalitas', width: '11%' }, { label: 'Foreign Key', width: '25%' }, { label: 'Penjelasan' }],
+    rows: [
+      ...relations.map((relation) => [
+        code(relation.parent),
+        code(relation.child),
+        relation.cardinality,
+        `${code(`${relation.child}.${relation.column}`)}<div class="muted">${relation.constraint} · ON DELETE ${relation.onDelete}</div>`,
+        escapeHtml(relation.explanation),
+      ]),
+      ...manyToMany.map((relation) => [code(relation.parent), code(relation.child), 'M : N', `junction ${code(relation.through)}`, escapeHtml(relation.explanation)]),
+    ],
+  })
+  section('2. Catatan Desain Relasi')
+  blocks.push({ t: 'list', items: relationNotes.map(escapeHtml) })
+
+  tables.forEach((table, index) => {
+    section(`3.${index + 1} Tipe Data — Tabel ${table.name}`, escapeHtml(table.description))
+    blocks.push({
+      t: 'table',
+      cols: [{ label: 'Kolom', width: '19%' }, { label: 'Tipe Data', width: '27%' }, { label: 'Justifikasi' }],
+      rows: table.columns.map((column) => [
+        code(column.name),
+        `<code class="type">${escapeHtml(column.type)}</code><div class="muted">${columnFlags(table, column).map(escapeHtml).join(' · ')}</div>`,
+        escapeHtml(column.reason),
+      ]),
+    })
+    if (table.checks?.length) {
+      blocks.push({ t: 'p', html: `<b>CHECK constraint:</b> ${table.checks.map((check) => `${code(check.name)} (${escapeHtml(check.expr)}) — ${escapeHtml(check.reason)}`).join('; ')}` })
+    }
+  })
+  section('3. Prinsip Umum Pemilihan Tipe Data')
+  blocks.push({ t: 'list', items: dataTypePrinciples.map(escapeHtml) })
+
+  tables.forEach((table, index) => {
+    const pk = pkColumns(table)
+    section(`4.${index + 1} Indexing — Tabel ${table.name}`, 'Index, jenisnya, dan query fitur yang dilayani')
+    blocks.push({
+      t: 'table',
+      cols: [{ label: 'Nama Index', width: '25%' }, { label: 'Kolom', width: '20%' }, { label: 'Jenis Index', width: '15%' }, { label: 'Alasan' }],
+      rows: [
+        [
+          code('PRIMARY'),
+          code(pk.join(', ')),
+          `PRIMARY KEY (clustered)${pk.length > 1 ? ', composite' : ''}`,
+          pk.length > 1
+            ? 'Composite PK mencegah pasangan ganda dan melayani pencarian berdasarkan kolom pertamanya.'
+            : 'Dibuat otomatis oleh InnoDB sebagai clustered index; dipakai untuk akses per id dan semua JOIN dari tabel anak.',
+        ],
+        ...(table.indexes ?? []).map((idx) => [code(idx.name), code(idx.columns.join(', ')), indexKind(idx), escapeHtml(idx.reason)]),
+      ],
+    })
+  })
+  section('4. Strategi Indexing: Pertimbangan Tambahan')
+  blocks.push({ t: 'list', items: indexConsiderations.map(escapeHtml) })
+
+  return blocks
+}
+
+function slidesHtml(erdImageUrl) {
+  return `<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(meta.title)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  @page { size: 1920px 1080px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #ffffff; }
+  .slide { position: relative; width: 1920px; height: 1080px; overflow: hidden; page-break-after: always; break-after: page; }
+  .slide header { position: absolute; left: 270px; right: 360px; top: 64px; }
+  .slide h1 { margin: 0; font-family: 'Lexend', 'Segoe UI', sans-serif; font-size: 46px; font-weight: 700; line-height: 1.15; }
+  .slide h1 .cont { font-size: 28px; font-weight: 500; color: #ccff00; }
+  .slide header p { margin: 10px 0 0; color: #c7d2fe; font-size: 22px; line-height: 1.35; }
+  .slide .body { position: absolute; left: 110px; right: 110px; top: 262px; bottom: 96px; overflow: hidden; }
+  .slide footer { position: absolute; right: 110px; bottom: 54px; color: #94a3b8; font-size: 17px; }
+  .slide footer b { color: #ccff00; }
+  .body > * + * { margin-top: 18px; }
+  .body p { margin: 0; font-size: 21px; line-height: 1.5; color: #e2e8f0; }
+  .body p b { color: #ffffff; }
+  .body p code { background: rgba(255,255,255,.12); color: #ecfccb; padding: 1px 6px; border-radius: 4px; font-size: 18px; }
+  ul.points { margin: 0; padding: 0; list-style: none; }
+  ul.points li { position: relative; padding-left: 34px; font-size: 22px; line-height: 1.5; color: #f1f5f9; }
+  ul.points li + li { margin-top: 16px; }
+  ul.points li::before { content: ''; position: absolute; left: 4px; top: 9px; width: 10px; height: 22px; background: #ccff00; border-radius: 2px; }
+  table.grid { width: 100%; border-collapse: collapse; background: #ffffff; color: #0f172a; font-size: 18.5px; line-height: 1.4; border-radius: 10px; overflow: hidden; }
+  table.grid th { background: #1f3864; color: #ffffff; text-align: left; padding: 11px 14px; font-size: 18px; font-weight: 700; }
+  table.grid td { padding: 9px 14px; border-top: 1px solid #cbd5e1; vertical-align: top; }
+  table.grid td + td, table.grid th + th { border-left: 1px solid #cbd5e1; }
+  table.grid code { font-family: Consolas, 'Courier New', monospace; font-size: 17px; color: #0f172a; }
+  table.grid code.type { font-weight: 700; }
+  table.grid .muted { color: #64748b; font-size: 15px; margin-top: 3px; }
+  table.meta { width: 100%; border-collapse: collapse; font-size: 22px; line-height: 1.45; }
+  table.meta td { padding: 14px 18px; vertical-align: top; border-top: 1px solid rgba(255,255,255,.18); }
+  table.meta td:first-child { width: 22%; color: #ccff00; font-family: 'Lexend', 'Segoe UI', sans-serif; font-weight: 600; }
+  table.meta code { color: #ecfccb; font-size: 20px; }
+  .erd { position: absolute; inset: 0; background: #ffffff; border-radius: 10px; display: flex; align-items: center; justify-content: center; padding: 14px; }
+  .erd img { max-width: 100%; max-height: 100%; }
+</style>
+</head>
+<body>
+<div id="deck"></div>
+<script id="blocks" type="application/json">${JSON.stringify(slideBlocks()).replace(/</g, '\\u003c')}</script>
+<script>
+(async () => {
+  await document.fonts.ready
+  const blocks = JSON.parse(document.getElementById('blocks').textContent)
+  const deck = document.getElementById('deck')
+  const make = (tag, className, html) => { const el = document.createElement(tag); if (className) el.className = className; if (html !== undefined) el.innerHTML = html; return el }
+  let section = { title: '', subtitle: '' }
+  let body = null
+  let isContinuation = false
+
+  const newSlide = () => {
+    const slide = make('section', 'slide')
+    const header = make('header')
+    header.appendChild(make('h1', '', section.title + (isContinuation ? ' <span class="cont">(lanjutan)</span>' : '')))
+    if (section.subtitle && !isContinuation) header.appendChild(make('p', '', section.subtitle))
+    slide.appendChild(header)
+    body = make('div', 'body')
+    slide.appendChild(body)
+    slide.appendChild(make('footer'))
+    deck.appendChild(slide)
+    isContinuation = true
+  }
+  const overflows = () => body.scrollHeight > body.clientHeight + 1
+  const place = (node) => {
+    body.appendChild(node)
+    if (overflows() && body.children.length > 1) {
+      node.remove()
+      newSlide()
+      body.appendChild(node)
+    }
+  }
+
+  const tableHead = (cols) => '<thead><tr>' + cols.map((c) => '<th' + (c.width ? ' style="width:' + c.width + '"' : '') + '>' + c.label + '</th>').join('') + '</tr></thead>'
+
+  for (const block of blocks) {
+    if (block.t === 'section') {
+      section = block
+      isContinuation = false
+      newSlide()
+    } else if (block.t === 'erd') {
+      body.appendChild(make('div', 'erd', '<img src="${erdImageUrl}" alt="ERD">'))
+    } else if (block.t === 'p') {
+      place(make('p', '', block.html))
+    } else if (block.t === 'meta') {
+      place(make('table', 'meta', '<tbody>' + block.rows.map((r) => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</tbody>'))
+    } else if (block.t === 'list') {
+      let list = make('ul', 'points')
+      place(list)
+      for (const item of block.items) {
+        const li = make('li', '', item)
+        list.appendChild(li)
+        if (overflows() && list.children.length > 1) {
+          li.remove()
+          newSlide()
+          list = make('ul', 'points')
+          body.appendChild(list)
+          list.appendChild(li)
+        }
+      }
+    } else if (block.t === 'table') {
+      const start = () => {
+        const table = make('table', 'grid', tableHead(block.cols) + '<tbody></tbody>')
+        return table
+      }
+      let table = start()
+      place(table)
+      for (const row of block.rows) {
+        const tr = make('tr', '', row.map((cell) => '<td>' + cell + '</td>').join(''))
+        const tbody = table.querySelector('tbody')
+        tbody.appendChild(tr)
+        if (overflows()) {
+          tr.remove()
+          if (tbody.children.length === 0) {
+            table.remove()
+            newSlide()
+          } else {
+            newSlide()
+          }
+          table = start()
+          body.appendChild(table)
+          table.querySelector('tbody').appendChild(tr)
+        }
+      }
+    }
+  }
+
+  // Page numbers match the submission PDF: template cover before the deck, GitHub slide after it
+  const slides = [...document.querySelectorAll('.slide')]
+  const total = slides.length + 2
+  slides.forEach((slide, index) => {
+    slide.querySelector('footer').innerHTML = 'Dokumentasi Skema Database · Edu Course · <b>' + (index + 2) + '</b> / ' + total
+  })
+  await Promise.all([...document.images].map((img) => img.complete ? null : new Promise((r) => { img.onload = img.onerror = r })))
+  const clipped = slides
+    .map((slide, index) => {
+      const content = slide.querySelector('.body')
+      const header = slide.querySelector('header')
+      const tooTall = content.scrollHeight > content.clientHeight + 1 || content.scrollWidth > content.clientWidth + 1
+      const headerOverlaps = header.getBoundingClientRect().bottom > content.getBoundingClientRect().top
+      return tooTall || headerOverlaps ? index + 2 : null
+    })
+    .filter(Boolean)
+  if (clipped.length) throw new Error('content does not fit on page ' + clipped.join(', '))
+  document.body.dataset.slides = String(slides.length)
+  document.body.dataset.ready = '1'
+})().catch((error) => { document.body.dataset.error = error.message })
+</script>
+</body>
+</html>`
+}
+
+async function buildSlides() {
+  mkdirSync(DOCS_DIR, { recursive: true })
+  const erdPng = join(ERD_DIR, `${ERD_BASENAME}.png`)
+  if (!existsSync(erdPng)) await buildErd()
+  const htmlPath = join(tmpdir(), `${DOC_BASENAME}-slides.html`)
+  writeFileSync(htmlPath, slidesHtml(pathToFileURL(erdPng).href))
+
+  const browser = await openBrowser({ port: 9406 })
+  try {
+    await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false })
+    await browser.send('Page.navigate', { url: pathToFileURL(htmlPath).href })
+    await browser.waitFor('document.body && (document.body.dataset.ready === "1" || document.body.dataset.error)', 60000)
+    const error = await browser.evaluate('document.body.dataset.error || ""')
+    if (error) throw new Error(`Slide layout failed: ${error}`)
+    const count = await browser.evaluate('document.body.dataset.slides')
+    const pdf = await browser.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true })
+    writeFileSync(join(DOCS_DIR, `${DOC_BASENAME}-slides.pdf`), Buffer.from(pdf.data, 'base64'))
+    console.log(`Wrote database/docs/${DOC_BASENAME}-slides.pdf (${count} slides, transparent background)`)
+  } finally {
+    browser.close()
+  }
+}
+
 /* ---------- Main ---------- */
 
 const target = process.argv[2] ?? 'all'
@@ -701,3 +994,4 @@ validateModel()
 if (target === 'all' || target === 'sql') buildSql()
 if (target === 'all' || target === 'erd') await buildErd()
 if (target === 'all' || target === 'docs') await buildDocs()
+if (target === 'all' || target === 'slides') await buildSlides()

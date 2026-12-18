@@ -17,6 +17,7 @@ npm run db:build
 | `database/docs/dokumentasi-skema-database.pdf` | Schema documentation following the FSD-20 template: naming convention, tables & relations, data type justification per column, indexing strategy |
 | `database/erd/erd-edu-course.png` / `.pdf` | Entity Relationship Diagram |
 | `database/erd/erd-edu-course.drawio` | The same ERD as an editable [draw.io](https://app.diagrams.net) file |
+| `database/docs/dokumentasi-skema-database-slides.pdf` | The same documentation as a 16:9 slide deck (1440x810 pt) with a transparent background, laid over the bootcamp submission template |
 | `database/schema.sql` | `CREATE DATABASE` + `CREATE TABLE` script with primary keys, foreign keys, indexes and CHECK constraints |
 
 These outputs are listed in `.gitignore`. To build only one of them:
@@ -24,7 +25,8 @@ These outputs are listed in `.gitignore`. To build only one of them:
 ```bash
 node database/scripts/build.mjs sql    # only schema.sql
 node database/scripts/build.mjs erd    # only the ERD
-node database/scripts/build.mjs docs   # only the PDF documentation
+node database/scripts/build.mjs docs   # only the PDF documentation (A4)
+node database/scripts/build.mjs slides # only the slide deck
 ```
 
 The build first validates [`scripts/model.mjs`](scripts/model.mjs) (naming convention, FK types equal
