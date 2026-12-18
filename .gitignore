@@ -25,3 +25,8 @@ dist-ssr
 
 # Environment variables
 .env
+
+# Generated database deliverables (npm run db:build)
+database/schema.sql
+database/erd/
+database/docs/

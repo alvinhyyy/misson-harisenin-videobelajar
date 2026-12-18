@@ -6,7 +6,7 @@ The assignment brief (Mission Front End Advanced - 2: Redux state management) is
 
 **Live demo:** https://misson-harisenin-videobelajar.vercel.app
 
-**Database design (Mission Intermediate Back End 1A):** see [`database/`](database/) — ERD, `schema.sql` (MySQL 8) and the schema documentation PDF.
+**Database design (Mission Intermediate Back End 1A):** see [`database/`](database/). Run `npm run db:build` to generate the ERD, `schema.sql` (MySQL 8) and the schema documentation PDF.
 
 ## Getting Started
 
