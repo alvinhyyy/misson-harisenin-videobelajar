@@ -1,0 +1,426 @@
+{
+  "info": {
+    "name": "Edu Course API",
+    "description": "Pengujian REST API Edu Course (Mission Intermediate Back End 1B). Jalankan `npm run db:setup -- --reset` lalu `npm run dev` di folder backend, kemudian jalankan collection ini berurutan (Collection Runner) agar variabel newCourseId terisi.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "newCourseId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  pm.test('API terhubung ke database', () => pm.expect(pm.response.json().success).to.be.true);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. GET semua kategori",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/category"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  const body = pm.response.json();",
+              "  pm.test('Berisi daftar kategori', () => pm.expect(body.data).to.be.an('array').that.is.not.empty);",
+              "  pm.test('Setiap kategori punya id, name, slug', () => body.data.forEach((c) => pm.expect(c).to.include.keys('id', 'name', 'slug', 'course_count')));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. GET semua kelas",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/course"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  const body = pm.response.json();",
+              "  pm.test('data berupa array', () => pm.expect(body.data).to.be.an('array').that.is.not.empty);",
+              "  pm.test('Ada meta pagination', () => pm.expect(body.meta).to.include.keys('page', 'limit', 'total', 'total_pages'));",
+              "  pm.test('Kelas berisi kategori dan tutor', () => { pm.expect(body.data[0].category).to.include.keys('id', 'name', 'slug'); pm.expect(body.data[0].tutors).to.be.an('array'); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. GET kelas dengan filter (kategori, urutan, halaman)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/course?category=desain&sort=price_asc&page=1&limit=5",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "course"
+          ],
+          "query": [
+            {
+              "key": "category",
+              "value": "desain",
+              "description": "slug atau id kategori"
+            },
+            {
+              "key": "sort",
+              "value": "price_asc",
+              "description": "newest, oldest, price_asc, price_desc, rating_desc, title_asc"
+            },
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "limit",
+              "value": "5"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  const data = pm.response.json().data;",
+              "  pm.test('Semua kelas berkategori desain', () => data.forEach((c) => pm.expect(c.category.slug).to.eql('desain')));",
+              "  pm.test('Urut dari harga termurah', () => data.forEach((c, i) => i && pm.expect(c.price).to.be.at.least(data[i - 1].price)));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. GET kelas dengan pencarian (FULLTEXT)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/course?search=marketing",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "course"
+          ],
+          "query": [
+            {
+              "key": "search",
+              "value": "marketing"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  const data = pm.response.json().data;",
+              "  pm.test('Menemukan kelas', () => pm.expect(data).to.not.be.empty);",
+              "  pm.test('Semua hasil mengandung kata marketing', () => data.forEach((c) => pm.expect((c.title + ' ' + c.short_description).toLowerCase()).to.include('marketing')));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. GET kelas berdasarkan id",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/course/2"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  pm.test('id sesuai', () => pm.expect(pm.response.json().data.id).to.eql(2));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. GET kelas yang tidak ada (404)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/course/9999"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 404', () => pm.response.to.have.status(404));",
+              "  pm.test('success false', () => pm.expect(pm.response.json().success).to.be.false);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. POST tambah kelas",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/course",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category_id\": 5,\n  \"title\": \"Belajar REST API dengan Node.js dan Express\",\n  \"short_description\": \"Bangun REST API dari nol: routing, MySQL, dan pengujian dengan Postman.\",\n  \"description\": \"Kelas ini membahas Node.js, Express, koneksi MySQL dengan mysql2, query DML, dan pengujian endpoint menggunakan Postman.\",\n  \"thumbnail_url\": \"/images/courses/card-4.jpg\",\n  \"price\": 200000,\n  \"original_price\": 400000,\n  \"total_duration_minutes\": 480,\n  \"is_published\": true,\n  \"tutor_ids\": [4, 1]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+              "  const data = pm.response.json().data;",
+              "  pm.test('Slug dibuat otomatis dari judul', () => pm.expect(data.slug).to.eql('belajar-rest-api-dengan-node-js-dan-express'));",
+              "  pm.test('Tutor tersimpan, tutor pertama jadi utama', () => { pm.expect(data.tutors).to.have.length(2); pm.expect(data.tutors[0].is_primary).to.be.true; });",
+              "  pm.collectionVariables.set('newCourseId', data.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. POST kelas dengan data tidak valid (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/course",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category_id\": 1,\n  \"title\": \"API\",\n  \"price\": -5000,\n  \"harga\": 100\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "  const fields = pm.response.json().errors.map((e) => e.field);",
+              "  pm.test('Menjelaskan field yang salah', () => pm.expect(fields).to.include.members(['title', 'price', 'short_description', 'harga']));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. PATCH ubah sebagian data kelas",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/course/{{newCourseId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"price\": 150000,\n  \"title\": \"Belajar REST API dengan Node.js, Express, dan MySQL\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  const data = pm.response.json().data;",
+              "  pm.test('Field yang dikirim berubah', () => { pm.expect(data.price).to.eql(150000); pm.expect(data.title).to.include('MySQL'); });",
+              "  pm.test('Field lain tetap', () => pm.expect(data.original_price).to.eql(400000));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. PATCH dengan harga coret tidak valid (400)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/course/{{newCourseId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"original_price\": 100000\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "  pm.test('Error di original_price', () => pm.expect(pm.response.json().errors[0].field).to.eql('original_price'));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. PUT ganti seluruh data kelas",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/course/{{newCourseId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category_id\": 5,\n  \"title\": \"Node.js REST API untuk Pemula\",\n  \"short_description\": \"Versi ringkas kelas REST API.\",\n  \"description\": \"Materi inti Express, mysql2, dan Postman.\",\n  \"thumbnail_url\": \"/images/courses/card-8.jpg\",\n  \"price\": 99000,\n  \"original_price\": null,\n  \"tutor_ids\": [1]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  const data = pm.response.json().data;",
+              "  pm.test('Data terganti', () => { pm.expect(data.title).to.eql('Node.js REST API untuk Pemula'); pm.expect(data.original_price).to.be.null; pm.expect(data.tutors).to.have.length(1); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. DELETE kelas baru",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/course/{{newCourseId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  pm.test('Terhapus permanen (DELETE)', () => pm.expect(pm.response.json().data.mode).to.eql('deleted'));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. GET kelas yang sudah dihapus (404)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/course/{{newCourseId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 404', () => pm.response.to.have.status(404));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. DELETE kelas yang sudah dibeli (diarsipkan)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/course/1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "{",
+              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "  pm.test('Diarsipkan (soft delete) karena masih dipakai order', () => pm.expect(pm.response.json().data.mode).to.eql('archived'));",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
