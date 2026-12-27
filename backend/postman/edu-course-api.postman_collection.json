@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Edu Course API",
-    "description": "Pengujian REST API Edu Course (Mission Intermediate Back End 1B). Jalankan `npm run db:setup -- --reset` lalu `npm run dev` di folder backend, kemudian jalankan collection ini berurutan (Collection Runner) agar variabel newCourseId terisi.",
+    "description": "Pengujian REST API Edu Course (Mission Intermediate Back End 2A). Jalankan `npm run db:setup -- --reset` lalu `npm run dev` di folder backend, kemudian jalankan collection ini berurutan (Collection Runner) agar variabel newCourseId terisi.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

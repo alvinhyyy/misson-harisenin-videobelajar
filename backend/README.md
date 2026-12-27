@@ -1,4 +1,4 @@
-# Edu Course API — Mission Intermediate Back End 1B
+# Edu Course API — Mission Intermediate Back End 2A
 
 REST API for the Edu Course (videobelajar) website, built with **Node.js**, **Express 5** and **MySQL 8**
 (`mysql2`). It uses the database designed in Mission Intermediate Back End 1A ([`../database`](../database)).
