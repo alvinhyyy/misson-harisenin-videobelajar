@@ -55,20 +55,24 @@ export const tables = [
     columns: [
       { name: 'id', type: 'BIGINT UNSIGNED', pk: true, autoIncrement: true, reason: 'Jumlah pengguna bisa mencapai jutaan dan id-nya menjadi FK di tabel transaksi bervolume besar (orders, enrollments, reviews). BIGINT UNSIGNED (8 byte, s.d. 1,8 x 10^19) mencegah kehabisan id.' },
       { name: 'full_name', type: 'VARCHAR(100)', nullable: false, reason: 'Nama lengkap di form daftar & profil. 100 karakter cukup untuk nama Indonesia terpanjang; VARCHAR hanya memakai ruang sesuai panjang isi.' },
+      { name: 'username', type: 'VARCHAR(30)', nullable: false, unique: true, reason: "Nama unik akun (huruf, angka, titik, garis bawah; 3-30 karakter) yang dikirim saat register. 30 karakter cukup untuk handle pendek dan mudah diingat." },
       { name: 'email', type: 'VARCHAR(254)', nullable: false, unique: true, reason: 'Identitas login. Panjang maksimal alamat email menurut RFC 5321 adalah 254 karakter.' },
       { name: 'phone_country_code', type: 'VARCHAR(5)', nullable: false, default: "'+62'", reason: "Kode negara dari dropdown No. HP (mis. '+62'). Disimpan sebagai teks karena memuat tanda '+'; maksimal 4 digit + tanda '+'." },
-      { name: 'phone_number', type: 'VARCHAR(15)', nullable: false, reason: 'Nomor HP tanpa kode negara. Teks (bukan angka) agar angka 0 di depan tidak hilang; standar E.164 membatasi nomor telepon maksimal 15 digit.' },
+      { name: 'phone_number', type: 'VARCHAR(15)', nullable: true, reason: 'Nomor HP tanpa kode negara; opsional saat register (payload wajib hanya fullname, username, email, password). Teks (bukan angka) agar angka 0 di depan tidak hilang; standar E.164 membatasi nomor telepon maksimal 15 digit.' },
       { name: 'password_hash', type: 'CHAR(60)', nullable: true, reason: 'Hash bcrypt selalu tepat 60 karakter sehingga CHAR (panjang tetap) lebih efisien. NULL untuk akun yang hanya login dengan Google.' },
       { name: 'google_id', type: 'VARCHAR(64)', nullable: true, unique: true, reason: "ID akun Google untuk fitur 'Masuk dengan Google'. NULL bila pengguna daftar lewat email & password." },
       { name: 'avatar_url', type: 'VARCHAR(500)', nullable: true, reason: "URL foto profil ('Ganti Foto Profil'); file disimpan di object storage, database cukup menyimpan URL-nya. 500 karakter cukup untuk URL CDN bertanda tangan." },
       { name: 'role', type: "ENUM('student','admin')", nullable: false, default: "'student'", reason: 'Hak akses. Nilainya sedikit dan tetap, ENUM hanya butuh 1 byte dan menolak nilai di luar daftar.' },
       { name: 'is_active', type: 'BOOLEAN', nullable: false, default: 'TRUE', reason: 'Akun dinonaktifkan alih-alih dihapus agar riwayat order & review tetap utuh. BOOLEAN = TINYINT(1), 1 byte.' },
       { name: 'email_verified_at', type: 'DATETIME', nullable: true, reason: 'Waktu email diverifikasi; NULL berarti belum terverifikasi. Satu kolom waktu sekaligus berfungsi sebagai penanda boolean.' },
+      { name: 'verification_token', type: 'CHAR(36)', nullable: true, unique: true, reason: 'Token UUID v4 (selalu 36 karakter) yang dikirim lewat email setelah register. Dicari saat GET /verify-email lalu dikosongkan (NULL) begitu email terverifikasi.' },
       ...timestamps(),
     ],
     checks: [{ name: 'chk_users_login_method', expr: 'password_hash IS NOT NULL OR google_id IS NOT NULL', reason: 'Setiap akun harus punya minimal satu cara login.' }],
     indexes: [
       { name: 'uq_users_email', columns: ['email'], unique: true, reason: 'Login dan pengecekan email terdaftar selalu mencari berdasarkan email (WHERE email = ?); sekaligus mencegah email ganda.' },
+      { name: 'uq_users_username', columns: ['username'], unique: true, reason: 'Mencegah username ganda dan mempercepat pengecekan username saat register.' },
+      { name: 'uq_users_verification_token', columns: ['verification_token'], unique: true, reason: 'GET /verify-email mencari user berdasarkan token (WHERE verification_token = ?). UNIQUE mengizinkan banyak NULL untuk akun yang sudah terverifikasi.' },
       { name: 'uq_users_google_id', columns: ['google_id'], unique: true, reason: "Login Google mencari user berdasarkan google_id. Index UNIQUE di MySQL mengizinkan banyak NULL, jadi akun non-Google tidak bentrok." },
     ],
   },
@@ -138,7 +142,6 @@ export const tables = [
       { name: 'idx_courses_published_created', columns: ['is_published', 'deleted_at', 'created_at'], reason: 'Query utama beranda & katalog: WHERE is_published = TRUE AND deleted_at IS NULL ORDER BY created_at DESC. Kolom filter kesamaan di depan, kolom urutan di belakang sehingga sorting memakai index.' },
       { name: 'idx_courses_price', columns: ['price'], reason: "Filter rentang harga dan urutan 'Harga Rendah/Tinggi' (WHERE price BETWEEN ? AND ? / ORDER BY price)." },
       { name: 'idx_courses_rating_avg', columns: ['rating_avg'], reason: "Urutan 'Rating Tertinggi/Terendah' di katalog." },
-      { name: 'ft_courses_title', columns: ['title', 'short_description'], fulltext: true, reason: "Fitur 'Cari Kelas': MATCH(title, short_description) AGAINST(?) jauh lebih cepat daripada LIKE '%kata%' yang tidak bisa memakai index B-tree." },
     ],
   },
   {
@@ -419,7 +422,6 @@ export const namingRules = [
   { object: 'Kolom unik (bukan PK)', rule: 'nama deskriptif, ditandai UNIQUE constraint', example: 'email, slug, invoice_number' },
   { object: 'Index biasa / composite', rule: 'idx_<tabel>_<kolom>', example: 'idx_orders_user_status_created' },
   { object: 'Unique index', rule: 'uq_<tabel>_<kolom>', example: 'uq_users_email' },
-  { object: 'Fulltext index', rule: 'ft_<tabel>_<kolom>', example: 'ft_courses_title' },
   { object: 'Constraint FK', rule: 'fk_<tabel_anak>_<tabel_induk>', example: 'fk_orders_users' },
   { object: 'Constraint CHECK', rule: 'chk_<tabel>_<aturan>', example: 'chk_reviews_rating' },
 ]
@@ -429,7 +431,7 @@ export const namingReasons = [
   "Nama tabel jamak menggambarkan bahwa tabel adalah kumpulan banyak baris (users = kumpulan user), sedangkan FK memakai bentuk tunggal + _id (user_id) yang dibaca sebagai 'id milik satu user'. Pola ini juga konvensi bawaan ORM Node.js seperti Sequelize, Prisma (dengan @@map) dan Knex, sehingga misi backend berikutnya tidak perlu konfigurasi nama tambahan.",
   'Pola <tabel>_id membuat relasi bisa dibaca tanpa membuka ERD: orders.user_id jelas merujuk users.id. Tipe FK yang selalu sama persis dengan PK induk juga wajib di InnoDB agar constraint bisa dibuat dan JOIN tidak memerlukan konversi tipe.',
   'Prefix is_/has_ untuk boolean dan akhiran _at untuk waktu membuat tipe dan makna kolom tertebak dari namanya. Nama created_at/updated_at juga langsung cocok dengan opsi underscored: true di Sequelize dan default Knex timestamps(), sehingga ORM tidak perlu pemetaan nama kolom.',
-  'Nama constraint dan index yang eksplisit (fk_, uq_, idx_, ft_, chk_) membuat pesan error dan hasil EXPLAIN langsung menunjukkan aturan mana yang terlibat, dan memudahkan migrasi (DROP INDEX idx_...) dibanding nama otomatis dari MySQL.',
+  'Nama constraint dan index yang eksplisit (fk_, uq_, idx_, chk_) membuat pesan error dan hasil EXPLAIN langsung menunjukkan aturan mana yang terlibat, dan memudahkan migrasi (DROP INDEX idx_...) dibanding nama otomatis dari MySQL.',
   'Bahasa Inggris dipakai untuk semua nama objek agar konsisten dengan kode aplikasi (React/Node.js) dan tidak bercampur bahasa; teks Indonesia hanya ada di data (isi kolom).',
 ]
 
@@ -459,7 +461,7 @@ export const indexConsiderations = [
   'Setiap foreign key memiliki index. InnoDB mewajibkan index pada kolom FK (dan akan membuatnya otomatis bila tidak ada). Di skema ini index FK dibuat eksplisit dengan nama idx_/uq_, atau ditanggung oleh composite index yang kolom terdepannya adalah FK tersebut.',
   'Urutan kolom composite index mengikuti aturan leftmost prefix: kolom yang difilter dengan kesamaan (=) diletakkan di depan, kolom rentang/urutan (created_at, sort_order) di belakang. Contoh: idx_orders_user_status_created melayani WHERE user_id = ?, WHERE user_id = ? AND status = ?, dan ORDER BY created_at tanpa filesort.',
   'Index tidak dibuat untuk kolom yang jarang dipakai sebagai filter atau kardinalitasnya sangat rendah bila berdiri sendiri (mis. is_active di users), karena setiap index memperlambat INSERT/UPDATE dan memakan ruang.',
-  'FULLTEXT index dipakai untuk pencarian kata (Cari Kelas) karena LIKE dengan wildcard di depan tidak bisa memakai index B-tree.',
+  "Pencarian kelas memakai WHERE ... LIKE '%kata%' sesuai arahan misi. Wildcard di depan tidak bisa memakai index B-tree, tetapi katalog hanya puluhan ribu baris dan sudah dipersempit oleh filter kategori/harga, jadi tidak dibuatkan index khusus.",
   'Kolom cache (courses.rating_avg, rating_count, enrollments.progress_percent) dipakai agar halaman daftar tidak menghitung AVG/COUNT setiap kali dibuka; nilainya diperbarui aplikasi saat ada review/progres baru.',
   'Index dievaluasi berkala dengan EXPLAIN / EXPLAIN ANALYZE terhadap query nyata dan sys.schema_unused_indexes; index yang tidak terpakai dihapus.',
 ]

@@ -30,3 +30,7 @@ dist-ssr
 database/schema.sql
 database/erd/
 database/docs/
+
+# Uploaded images (POST /upload)
+backend/uploads/*
+!backend/uploads/.gitkeep

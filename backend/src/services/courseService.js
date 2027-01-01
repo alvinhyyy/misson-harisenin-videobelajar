@@ -1,15 +1,18 @@
 import { pool, withTransaction } from '../config/db.js'
 import { badRequest, notFound } from '../utils/httpError.js'
 
-const SORTS = {
-  newest: 'c.created_at DESC, c.id DESC',
-  oldest: 'c.created_at ASC, c.id ASC',
-  price_asc: 'c.price ASC, c.id ASC',
-  price_desc: 'c.price DESC, c.id DESC',
-  rating_desc: 'c.rating_avg DESC, c.rating_count DESC, c.id ASC',
-  title_asc: 'c.title ASC, c.id ASC',
+// sortBy value -> column used in ORDER BY (a whitelist, because column names cannot be bound as ? parameters)
+const SORT_COLUMNS = {
+  created_at: { column: 'c.created_at', defaultOrder: 'desc' },
+  price: { column: 'c.price', defaultOrder: 'asc' },
+  rating: { column: 'c.rating_avg', defaultOrder: 'desc' },
+  title: { column: 'c.title', defaultOrder: 'asc' },
+  duration: { column: 'c.total_duration_minutes', defaultOrder: 'asc' },
 }
-export const SORT_OPTIONS = Object.keys(SORTS)
+export const SORT_OPTIONS = Object.keys(SORT_COLUMNS)
+
+// Escapes LIKE wildcards so a search for "100%" matches the text literally
+const likePattern = (text) => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`
 
 const COURSE_SELECT = `
   SELECT c.id, c.title, c.slug, c.short_description, c.description, c.thumbnail_url,
@@ -66,31 +69,26 @@ async function findTutorsByCourseIds(ids, db = pool) {
   return byCourse
 }
 
-// Turns "ui ux designer" into "+ui* +ux* +designer*" for MATCH ... IN BOOLEAN MODE
-function toFulltextQuery(search) {
-  return search
-    .split(/\s+/)
-    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, ''))
-    .filter(Boolean)
-    .map((word) => `+${word}*`)
-    .join(' ')
-}
-
-/* SELECT: list with filters, sorting and pagination */
-export async function findAll({ category, search, minPrice, maxPrice, published, sort = 'newest', page = 1, limit = 10 }) {
+/*
+ * SELECT: GET all data with query params
+ *   filter -> WHERE (topic/category, price range, published)
+ *   search -> WHERE ... LIKE (title, short description, description, tutor name)
+ *   sort   -> ORDER BY sortBy + order
+ */
+export async function findAll({ topic, search, minPrice, maxPrice, published, sortBy = 'created_at', order, page = 1, limit = 10 }) {
   const where = ['c.deleted_at IS NULL']
   const params = []
 
-  if (category) {
-    where.push(/^\d+$/.test(category) ? 'cat.id = ?' : 'cat.slug = ?')
-    params.push(category)
+  if (topic) {
+    // Matches a category id, slug or name, e.g. topic=2, topic=desain or topic=Pengembangan Diri
+    where.push('(cat.id = ? OR cat.slug = ? OR cat.name = ?)')
+    params.push(/^\d+$/.test(topic) ? Number(topic) : 0, topic, topic)
   }
   if (search) {
-    const query = toFulltextQuery(search)
-    if (query) {
-      where.push('MATCH(c.title, c.short_description) AGAINST (? IN BOOLEAN MODE)')
-      params.push(query)
-    }
+    const pattern = likePattern(search)
+    where.push(`(c.title LIKE ? OR c.short_description LIKE ? OR c.description LIKE ?
+      OR EXISTS (SELECT 1 FROM course_tutors st JOIN tutors t ON t.id = st.tutor_id WHERE st.course_id = c.id AND t.full_name LIKE ?))`)
+    params.push(pattern, pattern, pattern, pattern)
   }
   if (minPrice !== undefined) {
     where.push('c.price >= ?')
@@ -110,7 +108,10 @@ export async function findAll({ category, search, minPrice, maxPrice, published,
     `SELECT COUNT(*) AS total FROM courses c JOIN categories cat ON cat.id = c.category_id ${whereSql}`,
     params,
   )
-  const [rows] = await pool.query(`${COURSE_SELECT} ${whereSql} ORDER BY ${SORTS[sort]} LIMIT ? OFFSET ?`, [
+  const { column, defaultOrder } = SORT_COLUMNS[sortBy]
+  const direction = (order ?? defaultOrder) === 'asc' ? 'ASC' : 'DESC'
+  const orderSql = `ORDER BY ${column} ${direction}, c.id ${direction}`
+  const [rows] = await pool.query(`${COURSE_SELECT} ${whereSql} ${orderSql} LIMIT ? OFFSET ?`, [
     ...params,
     limit,
     (page - 1) * limit,
@@ -119,7 +120,7 @@ export async function findAll({ category, search, minPrice, maxPrice, published,
   const tutors = await findTutorsByCourseIds(rows.map((row) => row.id))
   return {
     courses: rows.map((row) => toCourse(row, tutors.get(row.id))),
-    meta: { page, limit, total, total_pages: Math.ceil(total / limit) },
+    meta: { page, limit, total, total_pages: Math.ceil(total / limit), sort_by: sortBy, order: direction.toLowerCase() },
   }
 }
 

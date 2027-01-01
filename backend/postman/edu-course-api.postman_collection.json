@@ -1,426 +1,1124 @@
 {
   "info": {
     "name": "Edu Course API",
-    "description": "Pengujian REST API Edu Course (Mission Intermediate Back End 2A). Jalankan `npm run db:setup -- --reset` lalu `npm run dev` di folder backend, kemudian jalankan collection ini berurutan (Collection Runner) agar variabel newCourseId terisi.",
+    "description": "Pengujian REST API Edu Course (Mission Advanced Backend A): register, login JWT, middleware, query params, verifikasi email, upload gambar dan CRUD kelas.\n\nJalankan `npm run db:setup -- --reset` lalu `npm run dev` di folder backend, kemudian jalankan collection ini berurutan (Collection Runner) dengan working directory = folder backend. Request 1.10 menyimpan JWT ke variabel `token` yang otomatis dipakai semua request lain (Authorization: Bearer).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Auth (register, login, verifikasi email)",
+      "description": "Register memakai bcrypt, login mengembalikan JWT, verifikasi email memakai token UUID yang dikirim lewat nodemailer.",
+      "item": [
+        {
+          "name": "1.1 Health check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('API terhubung ke database', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "1.2 Register user baru",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  const suffix = Date.now().toString(36);",
+                  "  pm.collectionVariables.set('newUsername', 'budi_' + suffix);",
+                  "  pm.collectionVariables.set('newEmail', 'budi.' + suffix + '@example.com');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "  const body = pm.response.json();",
+                  "  pm.test('User tersimpan tanpa password', () => { pm.expect(body.data).to.include.keys('id', 'fullname', 'username', 'email'); pm.expect(body.data).to.not.have.any.keys('password', 'password_hash', 'verification_token'); });",
+                  "  pm.test('Email belum terverifikasi', () => pm.expect(body.data.email_verified).to.be.false);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullname\": \"Budi Santoso\",\n  \"username\": \"{{newUsername}}\",\n  \"email\": \"{{newEmail}}\",\n  \"password\": \"Rahasia123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/register",
+            "description": "Payload: fullname, username, email, password. Password di-hash dengan bcrypt dan token verifikasi (uuid) dikirim ke email. Tanpa SMTP, link verifikasi tampil di console server."
+          }
+        },
+        {
+          "name": "1.3 Register dengan email yang sudah dipakai (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "  pm.test('Field email ditandai', () => pm.expect(pm.response.json().errors.map((e) => e.field)).to.include('email'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullname\": \"Budi Lagi\",\n  \"username\": \"budi_lain\",\n  \"email\": \"{{newEmail}}\",\n  \"password\": \"Rahasia123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/register"
+          }
+        },
+        {
+          "name": "1.4 Register dengan data tidak valid (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "  pm.test('Semua field salah dilaporkan', () => pm.expect(pm.response.json().errors.map((e) => e.field)).to.include.members(['fullname', 'username', 'email', 'password']));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullname\": \"B\",\n  \"username\": \"a b\",\n  \"email\": \"bukan-email\",\n  \"password\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/register"
+          }
+        },
+        {
+          "name": "1.5 Login sebelum verifikasi email (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "  pm.test('Diminta verifikasi email', () => pm.expect(pm.response.json().message).to.include('verifikasi'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{newEmail}}\",\n  \"password\": \"Rahasia123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/login"
+          }
+        },
+        {
+          "name": "1.6 Login dengan password salah (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "  pm.test('Pesan: Email atau password salah.', () => pm.expect(pm.response.json().message).to.eql('Email atau password salah.'));",
+                  "  pm.test('Tidak ada token', () => pm.expect(pm.response.json().data).to.be.undefined);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{loginEmail}}\",\n  \"password\": \"PasswordSalah1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/login"
+          }
+        },
+        {
+          "name": "1.7 Login dengan email tidak terdaftar (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "  pm.test('Pesan: Email atau password salah.', () => pm.expect(pm.response.json().message).to.eql('Email atau password salah.'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"tidak.ada@example.com\",\n  \"password\": \"Password123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/login"
+          }
+        },
+        {
+          "name": "1.8 Verifikasi email dengan token salah (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "  pm.test('Pesan: Invalid Verification Token', () => pm.expect(pm.response.json().message).to.eql('Invalid Verification Token'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/verify-email?token=00000000-0000-4000-8000-000000000000"
+          }
+        },
+        {
+          "name": "1.9 Verifikasi email dengan token dari email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  if (pm.collectionVariables.get('verificationToken')) {",
+                  "    pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "    pm.test('Pesan: Email Verified Successfully', () => pm.expect(pm.response.json().message).to.eql('Email Verified Successfully'));",
+                  "  } else {",
+                  "    pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "    pm.test('Pesan: Invalid Verification Token', () => pm.expect(pm.response.json().message).to.eql('Invalid Verification Token'));",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/verify-email?token={{verificationToken}}",
+            "description": "Isi variabel collection verificationToken dengan token dari email (atau dari link di console server), lalu kirim request ini. Tanpa token request ini menghasilkan 400 Invalid Verification Token."
+          }
+        },
+        {
+          "name": "1.10 Login berhasil (simpan token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Mendapat token JWT', () => { pm.expect(data.token).to.be.a('string'); pm.expect(data.token.split('.')).to.have.lengthOf(3); });",
+                  "  pm.test('Token type Bearer', () => pm.expect(data.token_type).to.eql('Bearer'));",
+                  "  pm.collectionVariables.set('token', data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{loginEmail}}\",\n  \"password\": \"{{loginPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/login"
+          }
+        },
+        {
+          "name": "1.11 GET profil user yang login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('User sesuai email login', () => pm.expect(pm.response.json().data.email).to.eql(pm.collectionVariables.get('loginEmail')));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Middleware (verifyToken)",
+      "item": [
+        {
+          "name": "2.1 GET /course tanpa token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "  pm.test('Autentikasi gagal', () => pm.expect(pm.response.json().message).to.include('Autentikasi gagal'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/course"
+          }
+        },
+        {
+          "name": "2.2 GET /course dengan token palsu (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "  pm.test('Token tidak valid', () => pm.expect(pm.response.json().message).to.include('token tidak valid'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "ini.token.palsu",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/course"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Query params: filter, sort, search",
+      "description": "filter = WHERE, sort = ORDER BY, search = WHERE ... LIKE.",
+      "item": [
+        {
+          "name": "3.1 GET semua kelas",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/course"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const body = pm.response.json();",
+                  "  pm.test('data berupa array', () => pm.expect(body.data).to.be.an('array').that.is.not.empty);",
+                  "  pm.test('Ada meta pagination', () => pm.expect(body.meta).to.include.keys('page', 'limit', 'total', 'total_pages'));",
+                  "  pm.test('Kelas berisi kategori dan tutor', () => { pm.expect(body.data[0].category).to.include.keys('id', 'name', 'slug'); pm.expect(body.data[0].tutors).to.be.an('array'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 Filter berdasarkan topic (WHERE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Semua kelas bertopik desain', () => { pm.expect(data).to.not.be.empty; data.forEach((c) => pm.expect(c.category.slug).to.eql('desain')); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/course?topic=desain"
+          }
+        },
+        {
+          "name": "3.3 Sort berdasarkan harga termahal (ORDER BY)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Urut dari harga termahal', () => data.forEach((c, i) => i && pm.expect(c.price).to.be.at.most(data[i - 1].price)));",
+                  "  pm.test('meta sort_by', () => pm.expect(pm.response.json().meta).to.include({ sort_by: 'price', order: 'desc' }));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/course?sortBy=price&order=desc"
+          }
+        },
+        {
+          "name": "3.4 Sort berdasarkan rating",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Urut dari rating tertinggi', () => data.forEach((c, i) => i && pm.expect(c.rating_avg).to.be.at.most(data[i - 1].rating_avg)));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/course?sortBy=rating"
+          }
+        },
+        {
+          "name": "3.5 Search judul/deskripsi (WHERE LIKE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Menemukan kelas', () => pm.expect(data).to.not.be.empty);",
+                  "  pm.test('Semua hasil mengandung kata marketing', () => data.forEach((c) => pm.expect((c.title + ' ' + c.short_description + ' ' + c.description).toLowerCase()).to.include('marketing')));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/course?search=marketing"
+          }
+        },
+        {
+          "name": "3.6 Search nama tutor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Kelas dengan tutor Jenna', () => { pm.expect(data).to.not.be.empty; data.forEach((c) => pm.expect(c.tutors.map((t) => t.full_name.toLowerCase()).join(' ')).to.include('jenna')); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/course?search=jenna"
+          }
+        },
+        {
+          "name": "3.7 Gabungan topic + search + sortBy + pagination",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Filter dan search diterapkan', () => data.forEach((c) => { pm.expect(c.category.slug).to.eql('desain'); pm.expect((c.title + ' ' + c.short_description + ' ' + c.description).toLowerCase()).to.include('ui'); }));",
+                  "  pm.test('Urut harga termurah', () => data.forEach((c, i) => i && pm.expect(c.price).to.be.at.least(data[i - 1].price)));",
+                  "  pm.test('Maksimal 5 data', () => pm.expect(data.length).to.be.at.most(5));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/course?topic=desain&search=ui&sortBy=price&order=asc&page=1&limit=5"
+          }
+        },
+        {
+          "name": "3.8 Search tanpa hasil",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Data kosong', () => pm.expect(data).to.be.an('array').that.is.empty);",
+                  "  pm.test('total 0', () => pm.expect(pm.response.json().meta.total).to.eql(0));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/course?search=zzzz-tidak-ada"
+          }
+        },
+        {
+          "name": "3.9 sortBy tidak dikenal (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "  pm.test('sortBy dan order ditolak', () => pm.expect(pm.response.json().errors.map((e) => e.field)).to.include.members(['sortBy', 'order']));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/course?sortBy=harga&order=naik"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Course CRUD (butuh token)",
+      "item": [
+        {
+          "name": "4.1 GET kelas berdasarkan id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/course/2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('id sesuai', () => pm.expect(pm.response.json().data.id).to.eql(2));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2 GET kelas yang tidak ada (404)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/course/9999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "  pm.test('success false', () => pm.expect(pm.response.json().success).to.be.false);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.3 POST tambah kelas",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/course",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": 5,\n  \"title\": \"Belajar REST API dengan Node.js dan Express\",\n  \"short_description\": \"Bangun REST API dari nol: routing, MySQL, dan pengujian dengan Postman.\",\n  \"description\": \"Kelas ini membahas Node.js, Express, koneksi MySQL dengan mysql2, query DML, dan pengujian endpoint menggunakan Postman.\",\n  \"thumbnail_url\": \"/images/courses/card-4.jpg\",\n  \"price\": 200000,\n  \"original_price\": 400000,\n  \"total_duration_minutes\": 480,\n  \"is_published\": true,\n  \"tutor_ids\": [4, 1]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Slug dibuat otomatis dari judul', () => pm.expect(data.slug).to.eql('belajar-rest-api-dengan-node-js-dan-express'));",
+                  "  pm.test('Tutor tersimpan, tutor pertama jadi utama', () => { pm.expect(data.tutors).to.have.length(2); pm.expect(data.tutors[0].is_primary).to.be.true; });",
+                  "  pm.collectionVariables.set('newCourseId', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.4 POST kelas dengan data tidak valid (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/course",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": 1,\n  \"title\": \"API\",\n  \"price\": -5000,\n  \"harga\": 100\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "  const fields = pm.response.json().errors.map((e) => e.field);",
+                  "  pm.test('Menjelaskan field yang salah', () => pm.expect(fields).to.include.members(['title', 'price', 'short_description', 'harga']));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.5 PATCH ubah sebagian data kelas",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/course/{{newCourseId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 150000,\n  \"title\": \"Belajar REST API dengan Node.js, Express, dan MySQL\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Field yang dikirim berubah', () => { pm.expect(data.price).to.eql(150000); pm.expect(data.title).to.include('MySQL'); });",
+                  "  pm.test('Field lain tetap', () => pm.expect(data.original_price).to.eql(400000));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.6 PATCH dengan harga coret tidak valid (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/course/{{newCourseId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"original_price\": 100000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "  pm.test('Error di original_price', () => pm.expect(pm.response.json().errors[0].field).to.eql('original_price'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.7 PUT ganti seluruh data kelas",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/course/{{newCourseId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": 5,\n  \"title\": \"Node.js REST API untuk Pemula\",\n  \"short_description\": \"Versi ringkas kelas REST API.\",\n  \"description\": \"Materi inti Express, mysql2, dan Postman.\",\n  \"thumbnail_url\": \"/images/courses/card-8.jpg\",\n  \"price\": 99000,\n  \"original_price\": null,\n  \"tutor_ids\": [1]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Data terganti', () => { pm.expect(data.title).to.eql('Node.js REST API untuk Pemula'); pm.expect(data.original_price).to.be.null; pm.expect(data.tutors).to.have.length(1); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.8 DELETE kelas baru",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/course/{{newCourseId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('Terhapus permanen (DELETE)', () => pm.expect(pm.response.json().data.mode).to.eql('deleted'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.9 GET kelas yang sudah dihapus (404)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/course/{{newCourseId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.10 DELETE kelas yang sudah dibeli (diarsipkan)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/course/1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('Diarsipkan (soft delete) karena masih dipakai order', () => pm.expect(pm.response.json().data.mode).to.eql('archived'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Upload image (multer)",
+      "description": "Kirim form-data dengan key \"file\" (JPG/PNG/WEBP/GIF, maks. 2 MB). Di Postman desktop, pilih ulang file postman/sample-image.jpg bila path tidak ditemukan.",
+      "item": [
+        {
+          "name": "5.1 Upload gambar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('File tersimpan di folder uploads', () => pm.expect(data.path).to.match(/^\\/uploads\\/.+\\.jpg$/));",
+                  "  pm.test('Tipe gambar JPEG', () => pm.expect(data.mimetype).to.eql('image/jpeg'));",
+                  "  pm.collectionVariables.set('uploadedPath', data.path);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-image.jpg"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/upload"
+          }
+        },
+        {
+          "name": "5.2 Buka gambar yang diunggah",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('Content-Type image/jpeg', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('image/jpeg'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}{{uploadedPath}}"
+          }
+        },
+        {
+          "name": "5.3 Upload tanpa file (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            },
+            "url": "{{baseUrl}}/upload"
+          }
+        },
+        {
+          "name": "5.4 Upload tanpa token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/sample-image.jpg"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/upload"
+          }
+        }
+      ]
+    }
+  ],
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:3000"
     },
     {
+      "key": "loginEmail",
+      "value": "rubyjane@gmail.com"
+    },
+    {
+      "key": "loginPassword",
+      "value": "Password123"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "newUsername",
+      "value": ""
+    },
+    {
+      "key": "newEmail",
+      "value": ""
+    },
+    {
+      "key": "verificationToken",
+      "value": ""
+    },
+    {
       "key": "newCourseId",
       "value": ""
-    }
-  ],
-  "item": [
-    {
-      "name": "1. Health check",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/health"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  pm.test('API terhubung ke database', () => pm.expect(pm.response.json().success).to.be.true);",
-              "}"
-            ]
-          }
-        }
-      ]
     },
     {
-      "name": "2. GET semua kategori",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/category"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  const body = pm.response.json();",
-              "  pm.test('Berisi daftar kategori', () => pm.expect(body.data).to.be.an('array').that.is.not.empty);",
-              "  pm.test('Setiap kategori punya id, name, slug', () => body.data.forEach((c) => pm.expect(c).to.include.keys('id', 'name', 'slug', 'course_count')));",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "3. GET semua kelas",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/course"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  const body = pm.response.json();",
-              "  pm.test('data berupa array', () => pm.expect(body.data).to.be.an('array').that.is.not.empty);",
-              "  pm.test('Ada meta pagination', () => pm.expect(body.meta).to.include.keys('page', 'limit', 'total', 'total_pages'));",
-              "  pm.test('Kelas berisi kategori dan tutor', () => { pm.expect(body.data[0].category).to.include.keys('id', 'name', 'slug'); pm.expect(body.data[0].tutors).to.be.an('array'); });",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "4. GET kelas dengan filter (kategori, urutan, halaman)",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/course?category=desain&sort=price_asc&page=1&limit=5",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "course"
-          ],
-          "query": [
-            {
-              "key": "category",
-              "value": "desain",
-              "description": "slug atau id kategori"
-            },
-            {
-              "key": "sort",
-              "value": "price_asc",
-              "description": "newest, oldest, price_asc, price_desc, rating_desc, title_asc"
-            },
-            {
-              "key": "page",
-              "value": "1"
-            },
-            {
-              "key": "limit",
-              "value": "5"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  const data = pm.response.json().data;",
-              "  pm.test('Semua kelas berkategori desain', () => data.forEach((c) => pm.expect(c.category.slug).to.eql('desain')));",
-              "  pm.test('Urut dari harga termurah', () => data.forEach((c, i) => i && pm.expect(c.price).to.be.at.least(data[i - 1].price)));",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "5. GET kelas dengan pencarian (FULLTEXT)",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/course?search=marketing",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "course"
-          ],
-          "query": [
-            {
-              "key": "search",
-              "value": "marketing"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  const data = pm.response.json().data;",
-              "  pm.test('Menemukan kelas', () => pm.expect(data).to.not.be.empty);",
-              "  pm.test('Semua hasil mengandung kata marketing', () => data.forEach((c) => pm.expect((c.title + ' ' + c.short_description).toLowerCase()).to.include('marketing')));",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "6. GET kelas berdasarkan id",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/course/2"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  pm.test('id sesuai', () => pm.expect(pm.response.json().data.id).to.eql(2));",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "7. GET kelas yang tidak ada (404)",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/course/9999"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 404', () => pm.response.to.have.status(404));",
-              "  pm.test('success false', () => pm.expect(pm.response.json().success).to.be.false);",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "8. POST tambah kelas",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/course",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"category_id\": 5,\n  \"title\": \"Belajar REST API dengan Node.js dan Express\",\n  \"short_description\": \"Bangun REST API dari nol: routing, MySQL, dan pengujian dengan Postman.\",\n  \"description\": \"Kelas ini membahas Node.js, Express, koneksi MySQL dengan mysql2, query DML, dan pengujian endpoint menggunakan Postman.\",\n  \"thumbnail_url\": \"/images/courses/card-4.jpg\",\n  \"price\": 200000,\n  \"original_price\": 400000,\n  \"total_duration_minutes\": 480,\n  \"is_published\": true,\n  \"tutor_ids\": [4, 1]\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
-              "  const data = pm.response.json().data;",
-              "  pm.test('Slug dibuat otomatis dari judul', () => pm.expect(data.slug).to.eql('belajar-rest-api-dengan-node-js-dan-express'));",
-              "  pm.test('Tutor tersimpan, tutor pertama jadi utama', () => { pm.expect(data.tutors).to.have.length(2); pm.expect(data.tutors[0].is_primary).to.be.true; });",
-              "  pm.collectionVariables.set('newCourseId', data.id);",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "9. POST kelas dengan data tidak valid (400)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/course",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"category_id\": 1,\n  \"title\": \"API\",\n  \"price\": -5000,\n  \"harga\": 100\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 400', () => pm.response.to.have.status(400));",
-              "  const fields = pm.response.json().errors.map((e) => e.field);",
-              "  pm.test('Menjelaskan field yang salah', () => pm.expect(fields).to.include.members(['title', 'price', 'short_description', 'harga']));",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "10. PATCH ubah sebagian data kelas",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/course/{{newCourseId}}",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"price\": 150000,\n  \"title\": \"Belajar REST API dengan Node.js, Express, dan MySQL\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  const data = pm.response.json().data;",
-              "  pm.test('Field yang dikirim berubah', () => { pm.expect(data.price).to.eql(150000); pm.expect(data.title).to.include('MySQL'); });",
-              "  pm.test('Field lain tetap', () => pm.expect(data.original_price).to.eql(400000));",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "11. PATCH dengan harga coret tidak valid (400)",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/course/{{newCourseId}}",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"original_price\": 100000\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 400', () => pm.response.to.have.status(400));",
-              "  pm.test('Error di original_price', () => pm.expect(pm.response.json().errors[0].field).to.eql('original_price'));",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "12. PUT ganti seluruh data kelas",
-      "request": {
-        "method": "PUT",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/course/{{newCourseId}}",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"category_id\": 5,\n  \"title\": \"Node.js REST API untuk Pemula\",\n  \"short_description\": \"Versi ringkas kelas REST API.\",\n  \"description\": \"Materi inti Express, mysql2, dan Postman.\",\n  \"thumbnail_url\": \"/images/courses/card-8.jpg\",\n  \"price\": 99000,\n  \"original_price\": null,\n  \"tutor_ids\": [1]\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  const data = pm.response.json().data;",
-              "  pm.test('Data terganti', () => { pm.expect(data.title).to.eql('Node.js REST API untuk Pemula'); pm.expect(data.original_price).to.be.null; pm.expect(data.tutors).to.have.length(1); });",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "13. DELETE kelas baru",
-      "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/course/{{newCourseId}}"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  pm.test('Terhapus permanen (DELETE)', () => pm.expect(pm.response.json().data.mode).to.eql('deleted'));",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "14. GET kelas yang sudah dihapus (404)",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/course/{{newCourseId}}"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 404', () => pm.response.to.have.status(404));",
-              "}"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "15. DELETE kelas yang sudah dibeli (diarsipkan)",
-      "request": {
-        "method": "DELETE",
-        "url": "{{baseUrl}}/course/1"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "{",
-              "  pm.test('Status 200', () => pm.response.to.have.status(200));",
-              "  pm.test('Diarsipkan (soft delete) karena masih dipakai order', () => pm.expect(pm.response.json().data.mode).to.eql('archived'));",
-              "}"
-            ]
-          }
-        }
-      ]
+      "key": "uploadedPath",
+      "value": ""
     }
   ]
 }

@@ -4,6 +4,15 @@ import { badRequest, notFound } from '../utils/httpError.js'
 
 function parseListQuery(query) {
   const errors = []
+  // Repeated params (?search=a&search=b) arrive as arrays; only plain strings are accepted
+  const text = (value) => {
+    if (value === undefined) return undefined
+    if (typeof value !== 'string') {
+      errors.push({ field: 'query', message: 'setiap parameter hanya boleh dikirim satu kali' })
+      return undefined
+    }
+    return value.trim() || undefined
+  }
   const toInt = (name, min, max, fallback) => {
     if (query[name] === undefined) return fallback
     const value = Number(query[name])
@@ -19,13 +28,24 @@ function parseListQuery(query) {
     limit: toInt('limit', 1, 50, 10),
     minPrice: toInt('min_price', 0, 4294967295, undefined),
     maxPrice: toInt('max_price', 0, 4294967295, undefined),
-    category: query.category?.trim() || undefined,
-    search: query.search?.trim() || undefined,
-    sort: query.sort ?? 'newest',
+    // "category" is kept as an alias of "topic"
+    topic: text(query.topic ?? query.category),
+    search: text(query.search),
+    sortBy: text(query.sortBy) ?? 'created_at',
+    order: text(query.order)?.toLowerCase(),
   }
 
-  if (!courseService.SORT_OPTIONS.includes(options.sort)) {
-    errors.push({ field: 'sort', message: `pilih salah satu: ${courseService.SORT_OPTIONS.join(', ')}` })
+  if (!courseService.SORT_OPTIONS.includes(options.sortBy)) {
+    errors.push({ field: 'sortBy', message: `pilih salah satu: ${courseService.SORT_OPTIONS.join(', ')}` })
+  }
+  if (options.order !== undefined && !['asc', 'desc'].includes(options.order)) {
+    errors.push({ field: 'order', message: 'harus asc atau desc' })
+  }
+  if (options.search && options.search.length > 100) {
+    errors.push({ field: 'search', message: 'maksimal 100 karakter' })
+  }
+  if (options.minPrice !== undefined && options.maxPrice !== undefined && options.minPrice > options.maxPrice) {
+    errors.push({ field: 'min_price', message: 'tidak boleh lebih besar dari max_price' })
   }
   if (query.published !== undefined) {
     if (!['true', 'false'].includes(query.published)) errors.push({ field: 'published', message: 'harus true atau false' })

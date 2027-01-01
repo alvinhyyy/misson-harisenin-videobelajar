@@ -1,4 +1,6 @@
+import multer from 'multer'
 import { HttpError } from '../utils/httpError.js'
+import { MAX_FILE_SIZE } from '../services/uploadService.js'
 
 // MySQL error codes that are caused by the request, not by the server
 const MYSQL_ERRORS = {
@@ -17,6 +19,14 @@ export function notFoundHandler(req, res) {
 export function errorHandler(error, req, res, _next) {
   if (error.type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, message: 'Body request bukan JSON yang valid.' })
+  }
+
+  if (error instanceof multer.MulterError) {
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ success: false, message: `Ukuran file maksimal ${MAX_FILE_SIZE / 1024 / 1024} MB.` })
+    }
+    const message = error.code === 'LIMIT_UNEXPECTED_FILE' ? `Kirim satu gambar dengan key "file" (diterima: "${error.field}").` : error.message
+    return res.status(400).json({ success: false, message })
   }
 
   if (error instanceof HttpError) {

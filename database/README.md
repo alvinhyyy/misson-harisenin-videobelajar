@@ -36,7 +36,7 @@ Google Chrome; set `CHROME_PATH` if Chrome is not in its default Windows locatio
 
 ## Tables
 
-17 tables, 25 foreign keys and 42 secondary indexes in four groups:
+17 tables, 25 foreign keys and 43 secondary indexes in four groups:
 
 - **Pengguna:** `users`
 - **Katalog Kelas:** `categories`, `tutors`, `courses`, `course_tutors`

@@ -5,11 +5,13 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import bcrypt from 'bcrypt'
 import mysql from 'mysql2/promise'
 import { seedCategories, seedCourses, seedPaymentMethods, seedTutors } from './seed-data.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const reset = process.argv.includes('--reset')
+const DEMO_PASSWORD = 'Password123'
 const database = process.env.DB_NAME ?? 'edu_course'
 if (!/^[a-zA-Z0-9_]+$/.test(database)) throw new Error('DB_NAME may only contain letters, numbers and underscores')
 
@@ -66,11 +68,12 @@ try {
     seedPaymentMethods.map((m) => [m.code, m.name, m.type, m.va_prefix, m.sort_order]),
   ])
 
-  // One student who already bought course 1, so DELETE /course/1 shows the soft delete path.
-  // The password hash is a placeholder (no login endpoint exists yet).
+  // A verified demo student (local sample data only) who already bought course 1,
+  // so POST /login works right away and DELETE /course/1 shows the soft delete path.
   const [user] = await connection.query(
-    "INSERT INTO users (full_name, email, phone_number, password_hash) VALUES ('Jennie Ruby Jane', 'rubyjane@gmail.com', '81234567890', ?)",
-    ['$2b$10$abcdefghijklmnopqrstuuJ0kzSbI9wUQ6t6V8oZ.Xy4G6bGx7hF2'],
+    `INSERT INTO users (full_name, username, email, phone_number, password_hash, email_verified_at)
+     VALUES ('Jennie Ruby Jane', 'rubyjane', 'rubyjane@gmail.com', '81234567890', ?, NOW())`,
+    [await bcrypt.hash(DEMO_PASSWORD, 10)],
   )
   const [order] = await connection.query(
     "INSERT INTO orders (user_id, course_id, invoice_number, course_price, admin_fee, total_amount, status, paid_at) VALUES (?, 1, 'HEL/VI/10062023', ?, 7000, ?, 'paid', NOW())",
@@ -79,7 +82,7 @@ try {
   await connection.query('INSERT INTO enrollments (user_id, course_id, order_id) VALUES (?, 1, ?)', [user.insertId, order.insertId])
   await connection.commit()
 
-  console.log(`Seeded ${seedCategories.length} categories, ${seedTutors.length} tutors, ${seedCourses.length} courses, ${seedPaymentMethods.length} payment methods, 1 user with a paid order`)
+  console.log(`Seeded ${seedCategories.length} categories, ${seedTutors.length} tutors, ${seedCourses.length} courses, ${seedPaymentMethods.length} payment methods, 1 demo user (rubyjane@gmail.com / ${DEMO_PASSWORD}) with a paid order`)
 } catch (error) {
   await connection.rollback().catch(() => {})
   console.error(`Database setup failed: ${error.code ?? ''} ${error.message}`)
